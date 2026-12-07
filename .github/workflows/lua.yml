@@ -1,0 +1,45 @@
+name: Lua
+
+on:
+  pull_request:
+    paths: ["addon/**", "spec/**", ".luacheckrc", ".github/workflows/lua.yml"]
+  push:
+    branches: [main]
+    paths: ["addon/**", "spec/**", ".luacheckrc", ".github/workflows/lua.yml"]
+
+permissions:
+  contents: read
+
+# A new push to the same branch cancels the run it replaces.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# luacheck and busted are installed with luarocks at pinned versions (the same as local), rather
+# than through the luacheck Docker action, whose image is referenced by a mutable tag.
+jobs:
+  luacheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Lua 5.1 is what the WoW client runs.
+      - uses: leafo/gh-actions-lua@32909a2dea0a48c433aec79e7fcd31b4cd55800f # v13.1.0
+        with:
+          luaVersion: "5.1.5"
+      - uses: leafo/gh-actions-luarocks@1c4a92caecc8f6850f673cbadfd57b3e555417ce # v6.1.1
+      - run: luarocks install luacheck 1.2.0-1
+      - run: luacheck addon/ spec/
+
+  busted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Lua 5.1 is what the WoW client runs.
+      - uses: leafo/gh-actions-lua@32909a2dea0a48c433aec79e7fcd31b4cd55800f # v13.1.0
+        with:
+          luaVersion: "5.1.5"
+      - uses: leafo/gh-actions-luarocks@1c4a92caecc8f6850f673cbadfd57b3e555417ce # v6.1.1
+      - run: luarocks install busted 2.3.0-1
+      - run: busted spec
