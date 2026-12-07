@@ -1,0 +1,6 @@
+## Interface: 16001
+## Title: Forever Run Probe
+## Notes: Temporary probe for Forever Run Tracker: logs instance, loot and boss events. /frprobe
+## Version: 0.1.0
+## SavedVariables: ForeverRunProbeDB
+ForeverRunProbe.lua

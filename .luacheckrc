@@ -6,6 +6,7 @@ max_line_length = false
 globals = {
   "ForeverRunTrackerDB",
   "ForeverRunTracker", -- helpers exposed for tests
+  "ForeverRunProbeDB", "SLASH_FRPROBE1", -- the temporary probe addon
   "SLASH_FRT1",
   "SlashCmdList",
 }

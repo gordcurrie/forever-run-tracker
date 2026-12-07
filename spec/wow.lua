@@ -29,6 +29,7 @@ end
 function M.new()
   local env = setmetatable({}, { __index = _G })
   env._G = env
+  env.unpack = unpack or table.unpack -- a Lua 5.1 global WoW has; missing on 5.4
   env.chat, env.frames, env.timers, env.__unknownEvents = {}, {}, {}, {}
   env.now = 1796412970
   env.time = function() return env.now end
@@ -49,7 +50,7 @@ function M.new()
     return false, "none"
   end
   env.GetInstanceInfo = function()
-    if env.instance then return (unpack or table.unpack)(env.instance) end
+    if env.instance then return env.unpack(env.instance) end
     return "Eastern Kingdoms", "none"
   end
   return env
