@@ -267,7 +267,7 @@ describe("ForeverRunTracker", function()
       wow.fire(env, "CHAT_MSG_LOOT", SCEPTER)
       wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 274995, "[Slavecrusher Scepter]", 1, "Ereur Ironward", "PALADIN")
       env.SlashCmdList.FRT("")
-      assert.equal("[Runs] Last run: Krol'dok Stronghold, 3 items, 1 from bosses.", lastChat(env))
+      assert.equal("[Runs] Last run: Krol'dok Stronghold, 3 items, 1 from bosses, worth 0c.", lastChat(env))
     end)
   end)
 
@@ -378,6 +378,67 @@ describe("ForeverRunTracker", function()
       local before = #env.chat
       wow.fire(env, "CHAT_MSG_LOOT", SCEPTER)
       assert.equal(before, #env.chat)
+    end)
+  end)
+
+  describe("gold", function()
+    local function run(env) return env.ForeverRunTrackerDB.entries[#env.ForeverRunTrackerDB.entries] end
+
+    local function goldEnv()
+      return boot(function(e)
+        e.money = 50000
+        e.GetMoney = function() return e.money end
+        -- sell prices: Silk Cloth 25c, Slavecrusher Scepter 1g 2s 3c
+        local prices = { [4306] = 25, [274995] = 10203 }
+        e.C_Item = { GetItemInfo = function(id)
+          return "item", nil, 1, 1, 1, "", "", 20, "", 0, prices[id]
+        end }
+      end)
+    end
+
+    local function gain(env, copper)
+      env.money = env.money + copper
+      wow.fire(env, "PLAYER_MONEY")
+    end
+
+    it("counts coin gained inside a run, not outside, and not spending", function()
+      local env = goldEnv()
+      gain(env, 999) -- outside
+      enter(env, "Krol'dok Stronghold")
+      gain(env, 215)
+      gain(env, 1000)
+      gain(env, -500) -- a repair
+      enter(env, nil)
+      gain(env, 777) -- outside again
+      assert.equal(1215, run(env).coin)
+    end)
+
+    it("adds the vendor value of the loot, and shows it in /runs", function()
+      local env = goldEnv()
+      enter(env, "Krol'dok Stronghold")
+      gain(env, 215)
+      wow.fire(env, "CHAT_MSG_LOOT", SILK) -- 2 x 25c
+      wow.fire(env, "CHAT_MSG_LOOT", SCEPTER) -- 10203c
+      env.SlashCmdList.FRT("")
+      -- 215 + 50 + 10203 = 10468
+      assert.equal("[Runs] Last run: Krol'dok Stronghold, 3 items, 0 from bosses, worth 1g 4s 68c.", lastChat(env))
+    end)
+
+    it("counts an item the client hasn't cached yet as 0", function()
+      local env = goldEnv()
+      env.C_Item.GetItemInfo = function() return nil end
+      enter(env, "Krol'dok Stronghold")
+      wow.fire(env, "CHAT_MSG_LOOT", SILK)
+      env.SlashCmdList.FRT("")
+      assert.equal("[Runs] Last run: Krol'dok Stronghold, 2 items, 0 from bosses, worth 0c.", lastChat(env))
+    end)
+
+    it("formats silver and copper without empty gold", function()
+      local env = goldEnv()
+      enter(env, "Krol'dok Stronghold")
+      gain(env, 1203)
+      env.SlashCmdList.FRT("")
+      assert.equal("[Runs] Last run: Krol'dok Stronghold, 0 items, 0 from bosses, worth 12s 3c.", lastChat(env))
     end)
   end)
 end)

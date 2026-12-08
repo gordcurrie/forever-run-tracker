@@ -17,7 +17,8 @@ local function db()
   local d = ForeverRunTrackerDB
   d.version = DB_VERSION
   -- Each entry is a run: { at = time(), instance = name, instanceID = id,
-  --   loot = { [itemID] = count }, bosses = { [boss name] = { [itemID] = count } } }
+  --   loot = { [itemID] = count }, bosses = { [boss name] = { [itemID] = count } },
+  --   coin = copper gained inside }
   d.entries = d.entries or {}
   -- Per character, since instances are: d.open[playerGUID][name] = { seen = time last seen inside,
   -- run = index of its entry }, for dungeons entered since their last reset.
@@ -50,6 +51,7 @@ local LOOT_PREFIX = ((LOOT_ITEM_SELF or ""):gsub("%%%d+%$s", "%%s")):match("^(.-
 if not LOOT_PREFIX or LOOT_PREFIX == "" then LOOT_PREFIX = "You receive loot: " end
 
 local current -- the run of the dungeon you're in this visit, or nil
+local lastMoney -- GetMoney() when last seen, to count coin gained inside a run
 
 -- Times of the entries in the last hour, oldest first.
 local function recentTimes(now)
@@ -100,6 +102,7 @@ local function onEnteringWorld()
     out(("New instance: %s. %s."):format(name, status(now)))
   end
   if d.farm then current.farm = d.farm.id end
+  lastMoney = GetMoney and GetMoney()
 end
 
 local function onSystemMessage(msg)
@@ -192,6 +195,40 @@ local function onEncounterLoot(encounterID, itemID, _, quantity, playerName)
 end
 
 -- "Last run: Krol'dok Stronghold, 34 items, 1 from bosses."
+-- Coin: every increase in your money while inside counts (looted coin, mostly). Decreases, such as
+-- a repair, don't subtract.
+local function onMoney()
+  local now = GetMoney and GetMoney()
+  if not now then return end
+  if current and lastMoney and now > lastMoney then
+    current.coin = (current.coin or 0) + (now - lastMoney)
+  end
+  lastMoney = now
+end
+
+-- Vendor value of a run's loot, in copper, worked out when shown. An item the client hasn't cached
+-- yet counts 0 this time; asking for it loads it for next time.
+local function vendorValue(run)
+  local total = 0
+  for id, n in pairs(run.loot or {}) do
+    local ok, price = pcall(function() return select(11, C_Item.GetItemInfo(id)) end)
+    if ok and tonumber(price) then total = total + price * n end
+  end
+  return total
+end
+
+-- What a run earned: coin plus vendor value, in copper.
+local function worth(run) return (run.coin or 0) + vendorValue(run) end
+
+-- "3g 12s 40c", leaving out leading zero units.
+local function money(copper)
+  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+  if g > 0 then return ("%dg %ds %dc"):format(g, s, c) end
+  if s > 0 then return ("%ds %dc"):format(s, c) end
+  return ("%dc"):format(c)
+end
+
+-- "Last run: Krol'dok Stronghold, 34 items, 1 from bosses, worth 3g 12s 40c."
 local function lastRun()
   local entries = db().entries
   local run = entries[#entries]
@@ -201,7 +238,8 @@ local function lastRun()
   for _, loot in pairs(run.bosses or {}) do
     for _, n in pairs(loot) do fromBosses = fromBosses + n end
   end
-  return ("Last run: %s, %d items, %d from bosses."):format(run.instance, items, fromBosses)
+  return ("Last run: %s, %d items, %d from bosses, worth %s."):format(run.instance, items, fromBosses,
+    money(worth(run)))
 end
 
 local function setFarm(arg)
@@ -236,7 +274,7 @@ end
 
 local events = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "CHAT_MSG_SYSTEM", "CHAT_MSG_LOOT",
-  "ENCOUNTER_START", "ENCOUNTER_END", "ENCOUNTER_LOOT_RECEIVED" }) do
+  "ENCOUNTER_START", "ENCOUNTER_END", "ENCOUNTER_LOOT_RECEIVED", "PLAYER_MONEY" }) do
   pcall(events.RegisterEvent, events, e) -- an event this client lacks is skipped
 end
 events:SetScript("OnEvent", function(_, event, ...)
@@ -253,6 +291,8 @@ events:SetScript("OnEvent", function(_, event, ...)
     if id and name then db().encounters[id] = name end
   elseif event == "ENCOUNTER_LOOT_RECEIVED" then
     onEncounterLoot(...)
+  elseif event == "PLAYER_MONEY" then
+    onMoney()
   end
 end)
 
