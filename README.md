@@ -2,13 +2,14 @@
 
 A WoW: Forever addon that tracks dungeon entries against the instance limit and what bosses drop. It's built for farming an item, for example Blueprint: Expert Campfire.
 
-Status: instance entries and drops are tracked; the farm target is next. The plan is in [DESIGN.md](DESIGN.md).
+Status: instance entries, drops and the farm target work from `/runs`; a minimap button is next. The plan is in [DESIGN.md](DESIGN.md).
 
 ## Use
 
 - `/runs` shows new instances entered in the last hour against Forever's limit of 5, and, at the limit, when the next slot frees up: `3 of 5 this hour (2 free)`, `5 of 5 this hour, next slot in 12:40`.
 - Entering a dungeon you haven't been in since its last reset prints the new count. Going back in without a reset doesn't count (tracked per character).
 - Items you loot in a dungeon are counted on that run, with boss loot tagged by boss. `/runs` also shows the last run: `Last run: Krol'dok Stronghold, 34 items, 1 from bosses.`
+- `/runs farm [item link]` (shift-click the item) farms that item: `/runs` shows runs and drops since you set it, `[Blueprint: Expert Campfire]: 23 runs, 1 drop (4.3%)`, and a drop prints a line in chat. `/runs farm` stops.
 - When the game refuses an entry ("You have entered too many instances recently."), it prints when the next slot frees up.
 
 ## Develop
