@@ -524,7 +524,7 @@ describe("ForeverRunTracker", function()
         "Forever Run Tracker",
         "1 of 5 this hour (4 free).",
         "Last run: Krol'dok Stronghold, 0 items, 0 from bosses, worth 0c.",
-        "Left-click: print to chat. Right-click: /reload (saves data). Drag: move.",
+        "Left-click: run table. Right-click: /reload (saves data). Drag: move.",
       }, tip.lines)
       wow.fire(env, "CHAT_MSG_LOOT", SILK)
       wow.tick(env)
@@ -562,14 +562,119 @@ describe("ForeverRunTracker", function()
       assert.equal(1, #env.timers)
     end)
 
-    it("prints /runs on left-click and reloads on right-click", function()
+    it("toggles the run table on left-click and reloads on right-click", function()
       local env = boot()
       local b = button(env)
       b.scripts.OnClick(b, "LeftButton")
-      assert.equal("[Runs] 0 of 5 this hour (5 free).", lastChat(env))
+      assert.is_true(env.ForeverRunTrackerTable:IsShown())
+      b.scripts.OnClick(b, "LeftButton")
+      assert.is_false(env.ForeverRunTrackerTable:IsShown())
       assert.equal(0, env.reloads)
       b.scripts.OnClick(b, "RightButton")
       assert.equal(1, env.reloads)
+    end)
+  end)
+
+  describe("run table", function()
+    local LINK = "|cnIQ3:|Hitem:274995::::::::60:1486::1::1:28:6326:::::|h[Slavecrusher Scepter]|h|r"
+
+    local function tableEnv()
+      return boot(function(e)
+        local items = { [4306] = { "Silk Cloth", 25 }, [274995] = { "Slavecrusher Scepter", 10203 } }
+        e.C_Item = { GetItemInfo = function(id)
+          local item = items[id]
+          if item then return item[1], nil, 1, 1, 1, "", "", 20, "", 0, item[2] end
+        end }
+      end)
+    end
+
+    -- A run of Krol'dok after a reset, looting the given lines.
+    local function runWith(env, ...)
+      enter(env, nil)
+      wow.fire(env, "CHAT_MSG_SYSTEM", "Krol'dok Stronghold has been reset.")
+      enter(env, "Krol'dok Stronghold")
+      for _, line in ipairs({ ... }) do wow.fire(env, "CHAT_MSG_LOOT", line) end
+      env.now = env.now + 600
+    end
+
+    local function open(env)
+      env.SlashCmdList.FRT("table")
+      return env.ForeverRunTrackerTable
+    end
+
+    -- Column c's lines, header first, without color codes.
+    local function column(f, c)
+      local lines = {}
+      for line in (f.columns[c]:GetText() .. "\n"):gmatch("(.-)\n") do
+        lines[#lines + 1] = line:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+      end
+      return lines
+    end
+
+    it("lists the last 10 runs, with totals and the top loot, when not farming", function()
+      local env = tableEnv()
+      for _ = 1, 12 do runWith(env, SILK) end
+      runWith(env, SCEPTER)
+      local f = open(env)
+      assert.is_true(f:IsShown())
+      assert.equal("Last runs", f.title:GetText())
+      local items = column(f, 4)
+      assert.equal(12, #items) -- header, 10 runs, totals
+      assert.same({ "Items", "2", "2" }, { items[1], items[2], items[3] })
+      assert.equal("1", items[11])
+      assert.equal("19", items[12])
+      assert.equal("Total, 10 runs", column(f, 3)[12])
+      assert.equal("Krol'dok Stronghold", column(f, 3)[2])
+      assert.equal("1", column(f, 1)[2])
+      -- 9 x 2 x 25c + 10203c
+      assert.equal("1g 6s 53c", column(f, 6)[12])
+      assert.equal("", column(f, 7)[12])
+      assert.equal("Top loot: Silk Cloth x18, Slavecrusher Scepter x1", f.loot:GetText())
+    end)
+
+    it("lists the farm target's runs, marking the ones that dropped it", function()
+      local env = tableEnv()
+      runWith(env, SILK) -- before farming
+      enter(env, nil)
+      env.SlashCmdList.FRT("farm " .. LINK)
+      runWith(env, SILK)
+      runWith(env, SILK, SCEPTER)
+      local f = open(env)
+      assert.equal("Farming " .. LINK, f.title:GetText())
+      assert.same({ "Target", "", "yes", "1 (50.0%)" }, column(f, 7))
+      assert.same({ "#", "1", "2", "" }, column(f, 1))
+    end)
+
+    it("shows the latest 15 runs, with totals over all of them", function()
+      local env = tableEnv()
+      env.SlashCmdList.FRT("farm " .. LINK)
+      for _ = 1, 20 do runWith(env, SILK) end
+      local f = open(env)
+      assert.equal("Farming " .. LINK .. " (latest 15 of 20 shown)", f.title:GetText())
+      local n = column(f, 1)
+      assert.equal(17, #n)
+      assert.equal("6", n[2])
+      assert.equal("Total, 20 runs", column(f, 3)[17])
+      assert.equal("0 (0.0%)", column(f, 7)[17])
+    end)
+
+    it("updates while open, toggles with /runs table, and closes with Escape", function()
+      local env = tableEnv()
+      enter(env, "Krol'dok Stronghold")
+      local f = open(env)
+      assert.equal("0", column(f, 4)[2])
+      wow.fire(env, "CHAT_MSG_LOOT", SILK)
+      assert.equal("2", column(f, 4)[2])
+      assert.same({ "ForeverRunTrackerTable" }, env.UISpecialFrames)
+      env.SlashCmdList.FRT("TABLE")
+      assert.is_false(f:IsShown())
+    end)
+
+    it("names items the client hasn't cached by ID", function()
+      local env = tableEnv()
+      env.C_Item.GetItemInfo = function() return nil end
+      runWith(env, SILK)
+      assert.equal("Top loot: item 4306 x2", open(env).loot:GetText())
     end)
   end)
 

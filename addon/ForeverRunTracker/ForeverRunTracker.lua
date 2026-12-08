@@ -4,6 +4,7 @@
 -- /runs                    instance entries in the last hour, the last run, and the farm target
 -- /runs farm [item link]   farm that item: count runs and drops from now on
 -- /runs farm               stop farming
+-- /runs table              show or hide the run table
 
 local DB_VERSION = 1
 local LIMIT = 5 -- new instances per hour per account, confirmed on Forever
@@ -235,6 +236,12 @@ local function vendorValue(run)
   return total, complete
 end
 
+-- An item's name, or "item 4306" while the client hasn't cached it.
+local function itemName(id)
+  local ok, name = pcall(function() return (C_Item.GetItemInfo(id)) end)
+  return ok and name or ("item " .. id)
+end
+
 -- "3g 12s 40c", leaving out leading zero units.
 local function money(copper)
   local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
@@ -243,20 +250,27 @@ local function money(copper)
   return ("%dc"):format(c)
 end
 
--- "Last run: Krol'dok Stronghold, 34 items, 1 from bosses, worth 3g 12s 40c."
-local function lastRun()
-  local entries = db().entries
-  local run = entries[#entries]
-  if not run then return end
+-- A run's item count, boss item count, and gold (coin plus vendor value) as text: "3g 12s 40c", with
+-- a "+" when some items' prices aren't loaded yet, so it's at least that much. Also the gold in copper
+-- and whether it's complete, for totals.
+local function runStats(run)
   local items, fromBosses = 0, 0
   for _, n in pairs(itemCounts(run)) do items = items + n end
   for _, loot in pairs(run.bosses or {}) do
     for _, n in pairs(loot) do fromBosses = fromBosses + n end
   end
   local value, complete = vendorValue(run)
-  -- "+": some items' prices aren't loaded yet, so it's at least this much.
-  return ("Last run: %s, %d items, %d from bosses, worth %s%s."):format(run.instance, items, fromBosses,
-    money((run.coin or 0) + value), complete and "" or "+")
+  local gold = (run.coin or 0) + value
+  return items, fromBosses, money(gold) .. (complete and "" or "+"), gold, complete
+end
+
+-- "Last run: Krol'dok Stronghold, 34 items, 1 from bosses, worth 3g 12s 40c."
+local function lastRun()
+  local entries = db().entries
+  local run = entries[#entries]
+  if not run then return end
+  local items, fromBosses, gold = runStats(run)
+  return ("Last run: %s, %d items, %d from bosses, worth %s."):format(run.instance, items, fromBosses, gold)
 end
 
 local function setFarm(arg)
@@ -287,14 +301,135 @@ local function summary()
   return lines
 end
 
+-- Run table: a movable window listing the farm target's runs, or the last runs when not farming,
+-- with a totals row and the most looted items. Closed with its X or Escape.
+
+local TABLE_ROWS = 15 -- rows shown, the latest; the totals and top loot cover every run listed
+local LAST_RUNS = 10 -- runs listed when not farming
+local COLUMNS = { -- header, width, alignment
+  { "#", 24, "RIGHT" }, { "Time", 64, "LEFT" }, { "Dungeon", 170, "LEFT" }, { "Items", 40, "RIGHT" },
+  { "Boss loot", 56, "RIGHT" }, { "Gold", 90, "RIGHT" }, { "Target", 70, "RIGHT" },
+}
+local YELLOW = "|cffffd100"
+
+local tableFrame
+
+-- The runs the table lists, oldest first, and its title.
+local function tableRuns()
+  local d = db()
+  local runs = {}
+  if d.farm then
+    for _, e in ipairs(d.entries) do
+      if e.farm == d.farm.id then runs[#runs + 1] = e end
+    end
+    return runs, "Farming " .. d.farm.link
+  end
+  for i = math.max(1, #d.entries - LAST_RUNS + 1), #d.entries do runs[#runs + 1] = d.entries[i] end
+  return runs, "Last runs"
+end
+
+-- "Top loot: Silk Cloth x110, Mageweave Cloth x30", the five items looted most.
+local function topLoot(loot)
+  local ids = {}
+  for id in pairs(loot) do ids[#ids + 1] = id end
+  table.sort(ids, function(a, b) return loot[a] > loot[b] or (loot[a] == loot[b] and a < b) end)
+  local parts = {}
+  for i = 1, math.min(5, #ids) do parts[i] = ("%s x%d"):format(itemName(ids[i]), loot[ids[i]]) end
+  return "Top loot: " .. (#parts > 0 and table.concat(parts, ", ") or "none")
+end
+
+-- The table's title, its rows of cells (the latest TABLE_ROWS runs, then totals) and the top loot line.
+local function tableContent()
+  local runs, title = tableRuns()
+  local farm = db().farm
+  local rows, loot = {}, {}
+  local items, fromBosses, gold, complete, drops = 0, 0, 0, true, 0
+  for i, run in ipairs(runs) do
+    local n, b, text, copper, ok = runStats(run)
+    items, fromBosses, gold, complete = items + n, fromBosses + b, gold + copper, complete and ok
+    local got = farm and hasItem(run, farm.itemID)
+    if got then drops = drops + 1 end
+    for id, c in pairs(itemCounts(run)) do loot[id] = (loot[id] or 0) + c end
+    if i > #runs - TABLE_ROWS then
+      rows[#rows + 1] = { i, date("%a %H:%M", run.at), run.instance, n, b, text, got and "yes" or "" }
+    end
+  end
+  if #runs > TABLE_ROWS then title = ("%s (latest %d of %d shown)"):format(title, TABLE_ROWS, #runs) end
+  local target = ""
+  if farm and #runs > 0 then target = ("%d (%.1f%%)"):format(drops, 100 * drops / #runs) end
+  rows[#rows + 1] = { "", "", ("Total, %d run%s"):format(#runs, #runs == 1 and "" or "s"), items, fromBosses,
+    money(gold) .. (complete and "" or "+"), target }
+  return title, rows, topLoot(loot)
+end
+
+-- Fills the window: each column is one multi-line font string, so rows line up without a grid.
+local function drawTable()
+  local title, rows, loot = tableContent()
+  tableFrame.title:SetText(title)
+  for c, fs in ipairs(tableFrame.columns) do
+    local lines = { YELLOW .. COLUMNS[c][1] .. "|r" }
+    for r, row in ipairs(rows) do
+      local cell = tostring(row[c])
+      lines[#lines + 1] = r == #rows and YELLOW .. cell .. "|r" or cell
+    end
+    fs:SetText(table.concat(lines, "\n"))
+  end
+  tableFrame.loot:SetText(loot)
+  tableFrame:SetHeight(tableFrame.columns[1]:GetStringHeight() + 80)
+end
+
+local function createTable()
+  local f = CreateFrame("Frame", "ForeverRunTrackerTable", UIParent, "BasicFrameTemplateWithInset")
+  f:SetPoint("CENTER")
+  f:SetFrameStrata("DIALOG")
+  f:SetClampedToScreen(true)
+  f:SetMovable(true)
+  f:EnableMouse(true)
+  f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", f.StartMoving)
+  f:SetScript("OnDragStop", f.StopMovingOrSizing)
+  UISpecialFrames[#UISpecialFrames + 1] = "ForeverRunTrackerTable" -- Escape closes it
+  f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  f.title:SetPoint("TOP", 0, -5)
+  f.columns = {}
+  local x = 16
+  for i, c in ipairs(COLUMNS) do
+    local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("TOPLEFT", x, -36)
+    fs:SetWidth(c[2])
+    fs:SetJustifyH(c[3])
+    f.columns[i] = fs
+    x = x + c[2] + 8
+  end
+  f:SetWidth(x + 8)
+  f.loot = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.loot:SetPoint("BOTTOMLEFT", 16, 14)
+  f.loot:SetWidth(x - 16)
+  f.loot:SetJustifyH("LEFT")
+  f:Hide()
+  return f
+end
+
+local function toggleTable()
+  tableFrame = tableFrame or createTable()
+  if tableFrame:IsShown() then
+    tableFrame:Hide()
+  else
+    drawTable()
+    tableFrame:Show()
+  end
+end
+
 SLASH_FRT1 = "/runs"
 SlashCmdList.FRT = function(msg)
   local cmd, arg = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
-  if cmd:lower() == "farm" then return setFarm(arg) end
+  cmd = cmd:lower()
+  if cmd == "farm" then return setFarm(arg) end
+  if cmd == "table" then return toggleTable() end
   for _, line in ipairs(summary()) do out(line) end
 end
 
--- Minimap button: left-click prints /runs, right-click reloads (which writes the saved data to
+-- Minimap button: left-click toggles the run table, right-click reloads (which writes the saved data to
 -- disk), drag moves it around the minimap edge. The pattern is Forever Gear Check's.
 
 local button
@@ -325,7 +460,7 @@ local function drawTooltip()
   GameTooltip:ClearLines()
   GameTooltip:AddLine("Forever Run Tracker")
   for _, line in ipairs(summary()) do GameTooltip:AddLine(line, 1, 1, 1) end
-  GameTooltip:AddLine("Left-click: print to chat. Right-click: /reload (saves data). Drag: move.", 0.6, 0.6, 0.6)
+  GameTooltip:AddLine("Left-click: run table. Right-click: /reload (saves data). Drag: move.", 0.6, 0.6, 0.6)
   GameTooltip:Show()
 end
 
@@ -361,7 +496,7 @@ local function createButton()
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   b:RegisterForDrag("LeftButton")
   b:SetScript("OnClick", function(_, mouse)
-    if mouse == "RightButton" then ReloadUI() else SlashCmdList.FRT("") end -- ReloadUI is allowed from a click
+    if mouse == "RightButton" then ReloadUI() else toggleTable() end -- ReloadUI is allowed from a click
   end)
   b:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", dragUpdate) end)
   b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
@@ -405,6 +540,11 @@ events:SetScript("OnEvent", function(_, event, ...)
     current = nil -- zoning out: nothing more belongs to the run until the next PLAYER_ENTERING_WORLD
   elseif event == "MERCHANT_SHOW" or event == "MERCHANT_CLOSED" then
     atMerchant = event == "MERCHANT_SHOW"
+  end
+  -- Keep an open table current as runs and loot come in.
+  if tableFrame and tableFrame:IsShown() and (event == "PLAYER_ENTERING_WORLD" or event == "CHAT_MSG_LOOT"
+    or event == "ENCOUNTER_LOOT_RECEIVED" or event == "PLAYER_MONEY") then
+    drawTable()
   end
 end)
 
