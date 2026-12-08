@@ -439,6 +439,21 @@ describe("ForeverRunTracker", function()
       assert.same({}, env.timers)
     end)
 
+    it("stops refreshing, without re-showing, when something else hides the tooltip", function()
+      local env = boot()
+      local b, tip = button(env), env.GameTooltip
+      b.scripts.OnEnter(b)
+      tip:Hide() -- other UI code; the owner stays the button
+      wow.tick(env)
+      assert.is_false(tip:IsShown())
+      assert.same({}, env.timers)
+    end)
+
+    it("falls back to the default angle when the saved button data is malformed", function()
+      local env = boot(function(e) e.ForeverRunTrackerDB = { minimap = true } end)
+      assert.equal(160, env.ForeverRunTrackerDB.minimap.angle)
+    end)
+
     it("runs one refresh loop however often the mouse comes back", function()
       local env = boot()
       local b = button(env)

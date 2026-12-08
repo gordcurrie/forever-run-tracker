@@ -23,7 +23,7 @@ local function db()
   -- run = index of its entry }, for dungeons entered since their last reset.
   d.open = d.open or {}
   d.encounters = d.encounters or {} -- [encounterID] = name, kept so a /reload doesn't lose them
-  d.minimap = d.minimap or {}
+  if type(d.minimap) ~= "table" then d.minimap = {} end
   d.minimap.angle = tonumber(d.minimap.angle) or 160 -- the button's position on the minimap edge, in degrees
   -- d.farm = { itemID = id, link = item link, id = time() set } while farming an item, else nil.
   -- Runs made or continued while farming are marked with entry.farm = d.farm.id.
@@ -266,7 +266,7 @@ local function dragUpdate(self)
   placeButton()
 end
 
-local hovering, refreshing = false, false
+local refreshing = false
 
 local function drawTooltip()
   GameTooltip:ClearLines()
@@ -276,14 +276,15 @@ local function drawTooltip()
   GameTooltip:Show()
 end
 
--- Redraws the tooltip every second while the mouse is over the button, so the next-slot countdown
--- stays current. One loop at most, stopped by OnLeave; a local timer only, nothing asks the server.
+-- Redraws the tooltip every second while it's shown for the button, so the next-slot countdown
+-- stays current. It stops as soon as the tooltip is hidden (OnLeave, or anything else) or taken by
+-- another frame, and never re-shows it. One loop at most; a local timer, nothing asks the server.
 local function refresh()
-  if not hovering then
+  if not (GameTooltip:IsShown() and GameTooltip:IsOwned(button)) then
     refreshing = false
     return
   end
-  if GameTooltip:IsOwned(button) then drawTooltip() end
+  drawTooltip()
   C_Timer.After(1, refresh)
 end
 local function createButton()
@@ -312,7 +313,6 @@ local function createButton()
   b:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", dragUpdate) end)
   b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
   b:SetScript("OnEnter", function(self)
-    hovering = true
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     drawTooltip()
     if not refreshing then
@@ -320,10 +320,7 @@ local function createButton()
       C_Timer.After(1, refresh)
     end
   end)
-  b:SetScript("OnLeave", function()
-    hovering = false
-    GameTooltip:Hide()
-  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
   button = b
   placeButton()
 end
