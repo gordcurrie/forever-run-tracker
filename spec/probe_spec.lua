@@ -39,17 +39,19 @@ describe("ForeverRunProbe", function()
       lastLog(env).args)
   end)
 
-  it("logs each loot slot with its link, info and source", function()
+  it("logs each loot slot on LOOT_READY, without echoing", function()
     local env = boot(function(e)
       e.GetNumLootItems = function() return 1 end
       e.GetLootSlotLink = function() return "[Blueprint: Expert Campfire]" end
       e.GetLootSlotInfo = function() return "icon", "Blueprint: Expert Campfire", 1 end
       e.UnitName = function() return "Baron Rivendare" end
     end)
-    wow.fire(env, "LOOT_OPENED", false)
+    local chatted = #env.chat
+    wow.fire(env, "LOOT_READY", true)
+    assert.equal(chatted, #env.chat)
     local log = env.ForeverRunProbeDB.log
-    assert.equal("LOOT_OPENED", log[#log - 1].event)
-    assert.equal("args: 1=false | GetNumLootItems: 1=1 | target: 1=Baron Rivendare missing | mouseover: 1=Baron Rivendare missing", log[#log - 1].args)
+    assert.equal("LOOT_READY", log[#log - 1].event)
+    assert.equal("args: 1=true | GetNumLootItems: 1=1 | target: 1=Baron Rivendare missing | mouseover: 1=Baron Rivendare missing", log[#log - 1].args)
     assert.equal("1 link: 1=[Blueprint: Expert Campfire] | info: 1=icon 2=Blueprint: Expert Campfire 3=1 | source: missing",
       lastLog(env).args)
   end)
@@ -88,9 +90,9 @@ describe("ForeverRunProbe", function()
 
   it("caps the log and clears it on /frprobe clear", function()
     local env = boot()
-    for i = 1, 1010 do wow.fire(env, "CHAT_MSG_SYSTEM", "msg " .. i) end
-    assert.equal(1000, #env.ForeverRunProbeDB.log)
-    assert.equal("1=msg 1010", lastLog(env).args)
+    for i = 1, 5010 do wow.fire(env, "CHAT_MSG_SYSTEM", "msg " .. i) end
+    assert.equal(5000, #env.ForeverRunProbeDB.log)
+    assert.equal("1=msg 5010", lastLog(env).args)
     env.SlashCmdList.FRPROBE(" Clear ")
     assert.same({}, env.ForeverRunProbeDB.log)
   end)

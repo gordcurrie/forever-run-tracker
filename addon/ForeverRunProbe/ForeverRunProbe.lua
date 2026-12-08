@@ -12,14 +12,15 @@
 --
 -- Remove this addon once the answers are in DESIGN.md.
 
-local MAX_LOG = 1000
+-- AoE farming loots ~10 corpses a minute at ~3 entries each; 5000 keeps a long session.
+local MAX_LOG = 5000
 
 -- Events logged every time they fire. With RegisterAllEvents, an event whose name matches
 -- WATCH_PATTERNS is logged too, once a session and without echoing, to catch events we don't know
 -- about (a transfer-abort event, say) without flooding the log with LOOT_SLOT_CLEARED and the like.
 local EVENTS = {
   "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "UI_ERROR_MESSAGE", "CHAT_MSG_SYSTEM",
-  "LOOT_OPENED", "ENCOUNTER_START", "ENCOUNTER_END", "BOSS_KILL",
+  "LOOT_READY", "LOOT_OPENED", "ENCOUNTER_START", "ENCOUNTER_END", "BOSS_KILL",
 }
 local NAMED = {}
 for _, e in ipairs(EVENTS) do NAMED[e] = true end
@@ -114,16 +115,18 @@ local function onEnteringWorld(...)
     fmt(pack(...)), show("IsInInstance"), show("GetInstanceInfo")))
 end
 
-local function onLootOpened(...)
+-- With auto-loot, LOOT_READY fires but LOOT_OPENED may not (the first run saw none), so slots are
+-- read on both. Loot is saved without echoing: AoE farming loots too often to print it all.
+local function onLoot(event, ...)
   local ok, count = pcall(_G.GetNumLootItems) -- false if the function is missing
   count = ok and tonumber(count) or 0
   -- The target and mouseover may not be the corpse being looted; GetLootSourceInfo is the real source.
-  record("LOOT_OPENED", ("args: %s | GetNumLootItems: %s | target: %s %s | mouseover: %s %s"):format(
+  record(event, ("args: %s | GetNumLootItems: %s | target: %s %s | mouseover: %s %s"):format(
     fmt(pack(...)), show("GetNumLootItems"), show("UnitName", "target"), show("UnitGUID", "target"),
-    show("UnitName", "mouseover"), show("UnitGUID", "mouseover")))
+    show("UnitName", "mouseover"), show("UnitGUID", "mouseover")), true)
   for i = 1, count do
     record("LOOT_SLOT", ("%d link: %s | info: %s | source: %s"):format(i,
-      show("GetLootSlotLink", i), show("GetLootSlotInfo", i), show("GetLootSourceInfo", i)))
+      show("GetLootSlotLink", i), show("GetLootSlotInfo", i), show("GetLootSourceInfo", i)), true)
   end
 end
 
@@ -147,8 +150,8 @@ frame:SetScript("OnEvent", function(_, event, ...)
     onLogin()
   elseif event == "PLAYER_ENTERING_WORLD" then
     onEnteringWorld(...)
-  elseif event == "LOOT_OPENED" then
-    onLootOpened(...)
+  elseif event == "LOOT_READY" or event == "LOOT_OPENED" then
+    onLoot(event, ...)
   elseif event == "UI_ERROR_MESSAGE" then
     -- Combat errors ("Out of range") repeat constantly: save each distinct one once a session,
     -- quietly. Any error mentioning instances is always saved and echoed.
