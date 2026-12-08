@@ -8,6 +8,7 @@ globals = {
   "ForeverRunTracker", -- helpers exposed for tests
   "SLASH_FRT1",
   "SlashCmdList",
+  "UISpecialFrames", -- the addon adds its window, so Escape closes it
 }
 
 -- WoW API the addon reads. Add new ones here when luacheck flags them; a flagged name that isn't a
@@ -18,6 +19,7 @@ read_globals = {
   "INSTANCE_RESET_SUCCESS", "TRANSFER_ABORT_TOO_MANY_INSTANCES", "UnitGUID",
   "LOOT_ITEM_SELF", "UnitName", "GetMoney", "C_Item",
   "Minimap", "GameTooltip", "GetCursorPosition", "ReloadUI", "IsMouseButtonDown",
+  "UIParent",
 }
 
 -- Tests: busted globals; the WoW stub sandbox uses both Lua 5.1 and 5.4 APIs.

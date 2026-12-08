@@ -14,7 +14,8 @@ local M = {}
 -- it) when the addon starts using it.
 local NO_OPS = {
   "SetSize", "SetFrameStrata", "SetFrameLevel", "SetTexture", "ClearAllPoints", "SetHighlightTexture",
-  "RegisterForClicks", "RegisterForDrag",
+  "RegisterForClicks", "RegisterForDrag", "SetWidth", "SetHeight", "SetJustifyH", "SetClampedToScreen",
+  "SetMovable", "EnableMouse", "StartMoving", "StopMovingOrSizing", "SetWordWrap", "SetNonSpaceWrap",
 }
 
 -- Generic frame/widget: records scripts, events, shown state, position and tooltip lines.
@@ -31,6 +32,10 @@ local function newWidget(env, kind, name)
     Hide = function(self) self.shown = false end, -- like the client, keeps the owner
     IsShown = function(self) return self.shown end,
     CreateTexture = function() return newWidget(env, "Texture") end,
+    CreateFontString = function() return newWidget(env, "FontString") end,
+    SetText = function(self, text) self.text = text end,
+    GetText = function(self) return self.text end,
+    GetStringHeight = function() return 0 end,
     SetPoint = function(self, _, _, _, x, y) self.point = { x = x, y = y } end,
     GetWidth = function() return 140 end,
     GetCenter = function() return 100, 100 end,
@@ -70,6 +75,8 @@ function M.new()
     return w
   end
   env.C_Timer = { After = function(_, f) env.timers[#env.timers + 1] = f end }
+  env.UIParent = newWidget(env, "UIParent")
+  env.UISpecialFrames = {}
   env.Minimap = newWidget(env, "Minimap")
   env.GameTooltip = newWidget(env, "GameTooltip")
   env.cursor = { 100, 100 }
