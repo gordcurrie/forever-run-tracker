@@ -23,7 +23,8 @@ local function db()
   -- run = index of its entry }, for dungeons entered since their last reset.
   d.open = d.open or {}
   d.encounters = d.encounters or {} -- [encounterID] = name, kept so a /reload doesn't lose them
-  -- d.farm = { itemID = id, link = item link, since = time() } while farming an item, else nil
+  -- d.farm = { itemID = id, link = item link, id = time() set } while farming an item, else nil.
+  -- Runs made or continued while farming are marked with entry.farm = d.farm.id.
   return d
 end
 
@@ -92,12 +93,13 @@ local function onEnteringWorld()
   if type(o) == "table" and now - o.seen < HOUR and d.entries[o.run] then
     o.seen = now
     current = d.entries[o.run]
-    return
+  else
+    current = { at = now, instance = name, instanceID = instanceID }
+    d.entries[#d.entries + 1] = current
+    open[name] = { seen = now, run = #d.entries }
+    out(("New instance: %s. %s."):format(name, status(now)))
   end
-  current = { at = now, instance = name, instanceID = instanceID }
-  d.entries[#d.entries + 1] = current
-  open[name] = { seen = now, run = #d.entries }
-  out(("New instance: %s. %s."):format(name, status(now)))
+  if d.farm then current.farm = d.farm.id end
 end
 
 local function onSystemMessage(msg)
@@ -127,13 +129,22 @@ local function parseLoot(msg)
   return id, tonumber(msg:match("|h|?r?x(%d+)")) or 1
 end
 
--- Runs since the farm target was set, and how many of them dropped it.
+-- Whether a run got the item, from loot lines or boss loot.
+local function hasItem(run, id)
+  if run.loot and run.loot[id] then return true end
+  for _, loot in pairs(run.bosses or {}) do
+    if loot[id] then return true end
+  end
+  return false
+end
+
+-- Runs made or continued while farming this target, and how many of them dropped it.
 local function farmStats(farm)
   local runs, drops = 0, 0
   for _, e in ipairs(db().entries) do
-    if e.at >= farm.since then
+    if e.farm == farm.id then
       runs = runs + 1
-      if e.loot and e.loot[farm.itemID] then drops = drops + 1 end
+      if hasItem(e, farm.itemID) then drops = drops + 1 end
     end
   end
   return runs, drops
@@ -148,16 +159,22 @@ local function farmLine(farm)
   return s
 end
 
+-- Records loot on the current run with add(run), announcing the farm target the first time it shows
+-- up in the run, whichever event brings it.
+local function recordLoot(id, add)
+  local farm = db().farm
+  local isNew = farm and id == farm.itemID and current.farm == farm.id and not hasItem(current, id)
+  add(current)
+  if isNew then out(("%s dropped! %s."):format(farm.link, farmLine(farm))) end
+end
+
 local function onLoot(msg)
   local id, count = parseLoot(msg)
   if not id or not current then return end
-  current.loot = current.loot or {}
-  local first = current.loot[id] == nil
-  current.loot[id] = (current.loot[id] or 0) + count
-  local farm = db().farm
-  if first and farm and id == farm.itemID and current.at >= farm.since then
-    out(("%s dropped! %s."):format(farm.link, farmLine(farm)))
-  end
+  recordLoot(id, function(run)
+    run.loot = run.loot or {}
+    run.loot[id] = (run.loot[id] or 0) + count
+  end)
 end
 
 -- Boss loot is counted per boss on the run, separately from loot, so it doesn't matter whether this
@@ -167,9 +184,11 @@ local function onEncounterLoot(encounterID, itemID, _, quantity, playerName)
   if ((playerName or ""):gsub("%-.*$", "")) ~= UnitName("player") then return end
   if not current or not itemID then return end
   local boss = db().encounters[encounterID] or ("encounter " .. tostring(encounterID))
-  current.bosses = current.bosses or {}
-  current.bosses[boss] = current.bosses[boss] or {}
-  current.bosses[boss][itemID] = (current.bosses[boss][itemID] or 0) + (tonumber(quantity) or 1)
+  recordLoot(itemID, function(run)
+    run.bosses = run.bosses or {}
+    run.bosses[boss] = run.bosses[boss] or {}
+    run.bosses[boss][itemID] = (run.bosses[boss][itemID] or 0) + (tonumber(quantity) or 1)
+  end)
 end
 
 -- "Last run: Krol'dok Stronghold, 34 items, 1 from bosses."
@@ -192,14 +211,16 @@ local function setFarm(arg)
     out("Not farming anything.")
     return
   end
-  local id = tonumber(arg:match("|Hitem:(%d+)"))
+  -- The first item link, with its color code if it has one; any other text is ignored.
+  local link = arg:match("|c[^|]*|Hitem:.-|h%[.-%]|h|r") or arg:match("|Hitem:.-|h%[.-%]|h")
+  local id = link and tonumber(link:match("|Hitem:(%d+)"))
   if not id then
     out("Usage: /runs farm [item link] (shift-click the item), or /runs farm to stop.")
     return
   end
-  -- Set inside a dungeon, the run you're in counts.
-  d.farm = { itemID = id, link = arg, since = current and current.at or time() }
-  out(("Farming %s. %s."):format(arg, farmLine(d.farm)))
+  d.farm = { itemID = id, link = link, id = time() }
+  if current then current.farm = d.farm.id end -- set inside a dungeon, the run you're in counts
+  out(("Farming %s. %s."):format(link, farmLine(d.farm)))
 end
 
 SLASH_FRT1 = "/runs"
