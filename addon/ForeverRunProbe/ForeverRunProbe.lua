@@ -12,14 +12,17 @@
 --
 -- Remove this addon once the answers are in DESIGN.md.
 
-local MAX_LOG = 500
+local MAX_LOG = 1000
 
--- Events logged by name. With RegisterAllEvents, any event whose name matches WATCH_PATTERNS is
--- logged too, to catch events we don't know about (a transfer-abort event, say).
+-- Events logged every time they fire. With RegisterAllEvents, an event whose name matches
+-- WATCH_PATTERNS is logged too, once a session and without echoing, to catch events we don't know
+-- about (a transfer-abort event, say) without flooding the log with LOOT_SLOT_CLEARED and the like.
 local EVENTS = {
   "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "UI_ERROR_MESSAGE", "CHAT_MSG_SYSTEM",
-  "LOOT_OPENED", "ENCOUNTER_START", "ENCOUNTER_END", "BOSS_KILL", "UPDATE_INSTANCE_INFO",
+  "LOOT_OPENED", "ENCOUNTER_START", "ENCOUNTER_END", "BOSS_KILL",
 }
+local NAMED = {}
+for _, e in ipairs(EVENTS) do NAMED[e] = true end
 local WATCH_PATTERNS = { "INSTANCE", "TRANSFER", "ENCOUNTER", "BOSS", "LOOT" }
 
 -- API whose presence answers question 2 (and helps with question 1).
@@ -105,31 +108,33 @@ local function onLogin()
   out(("Logging. %d client strings mention the limit or a reset; /frprobe for the API summary."):format(n))
 end
 
-local function onEnteringWorld()
-  record("PLAYER_ENTERING_WORLD", ("IsInInstance: %s | GetInstanceInfo: %s"):format(
-    show("IsInInstance"), show("GetInstanceInfo")))
+-- The event's own args (isInitialLogin, isReloadingUi) tell a zone-in from a login or /reload.
+local function onEnteringWorld(...)
+  record("PLAYER_ENTERING_WORLD", ("args: %s | IsInInstance: %s | GetInstanceInfo: %s"):format(
+    fmt(pack(...)), show("IsInInstance"), show("GetInstanceInfo")))
 end
 
 local function onLootOpened(...)
   local ok, count = pcall(_G.GetNumLootItems) -- false if the function is missing
   count = ok and tonumber(count) or 0
-  record("LOOT_OPENED", ("args: %s | GetNumLootItems: %s | target: %s %s"):format(
-    fmt(pack(...)), show("GetNumLootItems"), show("UnitName", "target"), show("UnitGUID", "target")))
+  -- The target and mouseover may not be the corpse being looted; GetLootSourceInfo is the real source.
+  record("LOOT_OPENED", ("args: %s | GetNumLootItems: %s | target: %s %s | mouseover: %s %s"):format(
+    fmt(pack(...)), show("GetNumLootItems"), show("UnitName", "target"), show("UnitGUID", "target"),
+    show("UnitName", "mouseover"), show("UnitGUID", "mouseover")))
   for i = 1, count do
     record("LOOT_SLOT", ("%d link: %s | info: %s | source: %s"):format(i,
       show("GetLootSlotLink", i), show("GetLootSlotInfo", i), show("GetLootSourceInfo", i)))
   end
 end
 
-local function watched(event)
-  for _, e in ipairs(EVENTS) do
-    if e == event then return true end
-  end
+local function matchesPattern(event)
   for _, p in ipairs(WATCH_PATTERNS) do
     if event:find(p) then return true end
   end
   return false
 end
+
+local seen = {} -- events and UI errors already logged this session, for the once-only ones
 
 local frame = CreateFrame("Frame")
 for _, e in ipairs(EVENTS) do
@@ -138,23 +143,34 @@ end
 if frame.RegisterAllEvents then pcall(frame.RegisterAllEvents, frame) end
 
 frame:SetScript("OnEvent", function(_, event, ...)
-  if not watched(event) then return end
   if event == "PLAYER_LOGIN" then
     onLogin()
   elseif event == "PLAYER_ENTERING_WORLD" then
-    onEnteringWorld()
+    onEnteringWorld(...)
   elseif event == "LOOT_OPENED" then
     onLootOpened(...)
-  else
+  elseif event == "UI_ERROR_MESSAGE" then
+    -- Combat errors ("Out of range") repeat constantly: save each distinct one once a session,
+    -- quietly. Any error mentioning instances is always saved and echoed.
+    local msg = tostring(select(2, ...))
+    local aboutInstances = msg:lower():find("instance") ~= nil
+    if aboutInstances or not seen[msg] then
+      seen[msg] = true
+      record(event, fmt(pack(...)), not aboutInstances)
+    end
+  elseif NAMED[event] then
     -- Chat events already show in chat, so save them without echoing.
     record(event, fmt(pack(...)), event:find("^CHAT_MSG_") ~= nil)
+  elseif matchesPattern(event) and not seen[event] then
+    seen[event] = true
+    record(event, fmt(pack(...)), true)
   end
 end)
 
 SLASH_FRPROBE1 = "/frprobe"
 SlashCmdList.FRPROBE = function(msg)
   local d = db()
-  if msg == "clear" then
+  if msg:lower():match("^%s*(.-)%s*$") == "clear" then
     d.log = {}
     out("Log cleared.")
     return

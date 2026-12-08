@@ -34,8 +34,8 @@ describe("ForeverRunProbe", function()
   it("logs every GetInstanceInfo return on entering the world, keeping nils in place", function()
     local env = boot()
     env.instance = { "Stratholme", "party", 1, "Normal", 5, 0, false, 329, n = 8 }
-    wow.fire(env, "PLAYER_ENTERING_WORLD")
-    assert.equal("IsInInstance: 1=true 2=party | GetInstanceInfo: 1=Stratholme 2=party 3=1 4=Normal 5=5 6=0 7=false 8=329",
+    wow.fire(env, "PLAYER_ENTERING_WORLD", false, false)
+    assert.equal("args: 1=false 2=false | IsInInstance: 1=true 2=party | GetInstanceInfo: 1=Stratholme 2=party 3=1 4=Normal 5=5 6=0 7=false 8=329",
       lastLog(env).args)
   end)
 
@@ -49,7 +49,7 @@ describe("ForeverRunProbe", function()
     wow.fire(env, "LOOT_OPENED", false)
     local log = env.ForeverRunProbeDB.log
     assert.equal("LOOT_OPENED", log[#log - 1].event)
-    assert.equal("args: 1=false | GetNumLootItems: 1=1 | target: 1=Baron Rivendare missing", log[#log - 1].args)
+    assert.equal("args: 1=false | GetNumLootItems: 1=1 | target: 1=Baron Rivendare missing | mouseover: 1=Baron Rivendare missing", log[#log - 1].args)
     assert.equal("1 link: 1=[Blueprint: Expert Campfire] | info: 1=icon 2=Blueprint: Expert Campfire 3=1 | source: missing",
       lastLog(env).args)
   end)
@@ -67,12 +67,31 @@ describe("ForeverRunProbe", function()
     assert.equal("1=Stratholme has been reset.", lastLog(env).args)
   end)
 
+  it("saves each other UI error once a session, without echoing it", function()
+    local env = boot()
+    local logged, chatted = #env.ForeverRunProbeDB.log, #env.chat
+    for _ = 1, 3 do wow.fire(env, "UI_ERROR_MESSAGE", 50, "Out of range.") end
+    assert.equal(logged + 1, #env.ForeverRunProbeDB.log)
+    assert.equal(chatted, #env.chat)
+  end)
+
+  it("saves unknown pattern-matched events once a session, without echoing them", function()
+    local env = boot()
+    local logged, chatted = #env.ForeverRunProbeDB.log, #env.chat
+    wow.fire(env, "TRANSFER_ABORTED", 1, "TOO_MANY_INSTANCES")
+    wow.fire(env, "TRANSFER_ABORTED", 1, "TOO_MANY_INSTANCES")
+    wow.fire(env, "UNIT_HEALTH", "player")
+    assert.equal(logged + 1, #env.ForeverRunProbeDB.log)
+    assert.equal("TRANSFER_ABORTED", lastLog(env).event)
+    assert.equal(chatted, #env.chat)
+  end)
+
   it("caps the log and clears it on /frprobe clear", function()
     local env = boot()
-    for i = 1, 510 do wow.fire(env, "CHAT_MSG_SYSTEM", "msg " .. i) end
-    assert.equal(500, #env.ForeverRunProbeDB.log)
-    assert.equal("1=msg 510", lastLog(env).args)
-    env.SlashCmdList.FRPROBE("clear")
+    for i = 1, 1010 do wow.fire(env, "CHAT_MSG_SYSTEM", "msg " .. i) end
+    assert.equal(1000, #env.ForeverRunProbeDB.log)
+    assert.equal("1=msg 1010", lastLog(env).args)
+    env.SlashCmdList.FRPROBE(" Clear ")
     assert.same({}, env.ForeverRunProbeDB.log)
   end)
 end)
