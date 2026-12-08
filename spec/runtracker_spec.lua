@@ -404,6 +404,22 @@ describe("ForeverRunTracker", function()
       assert.is_nil(b.scripts.OnUpdate)
     end)
 
+    it("stops following the cursor once released, even without OnDragStop", function()
+      local env = boot()
+      local b = button(env)
+      b.scripts.OnDragStart(b)
+      env.mouseDown = false
+      env.cursor = { 100, 180 }
+      b.scripts.OnUpdate(b)
+      assert.is_nil(b.scripts.OnUpdate)
+      assert.equal(160, env.ForeverRunTrackerDB.minimap.angle)
+    end)
+
+    it("falls back to the default angle when the saved one is missing", function()
+      local env = boot(function(e) e.ForeverRunTrackerDB = { minimap = {} } end)
+      assert.equal(160, env.ForeverRunTrackerDB.minimap.angle)
+    end)
+
     it("shows the /runs lines in its tooltip, refreshed every second while hovered", function()
       local env = boot()
       local b, tip = button(env), env.GameTooltip
@@ -419,8 +435,21 @@ describe("ForeverRunTracker", function()
       wow.tick(env)
       assert.equal("Last run: Krol'dok Stronghold, 2 items, 0 from bosses.", tip.lines[3])
       b.scripts.OnLeave(b)
-      wow.tick(env) -- the refresh stops once the tooltip is gone
+      wow.tick(env) -- the refresh stops on leaving, though the client keeps the tooltip's owner
       assert.same({}, env.timers)
+    end)
+
+    it("runs one refresh loop however often the mouse comes back", function()
+      local env = boot()
+      local b = button(env)
+      for _ = 1, 3 do
+        b.scripts.OnEnter(b)
+        b.scripts.OnLeave(b)
+      end
+      b.scripts.OnEnter(b)
+      assert.equal(1, #env.timers)
+      wow.tick(env)
+      assert.equal(1, #env.timers)
     end)
 
     it("prints /runs on left-click and reloads on right-click", function()

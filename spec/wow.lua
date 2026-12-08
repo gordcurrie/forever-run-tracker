@@ -28,7 +28,7 @@ local function newWidget(env, kind, name)
       self.events[e] = true
     end,
     Show = function(self) self.shown = true end,
-    Hide = function(self) self.shown = false; self.owner = nil end,
+    Hide = function(self) self.shown = false end, -- like the client, keeps the owner
     IsShown = function(self) return self.shown end,
     CreateTexture = function() return newWidget(env, "Texture") end,
     SetPoint = function(self, _, _, _, x, y) self.point = { x = x, y = y } end,
@@ -74,6 +74,8 @@ function M.new()
   env.GameTooltip = newWidget(env, "GameTooltip")
   env.cursor = { 100, 100 }
   env.GetCursorPosition = function() return env.cursor[1], env.cursor[2] end
+  env.mouseDown = true
+  env.IsMouseButtonDown = function() return env.mouseDown end
   env.reloads = 0
   env.ReloadUI = function() env.reloads = env.reloads + 1 end
   env.GetBuildInfo = function() return "1.60.1", "71139", "Dec 4 2026", 16001 end

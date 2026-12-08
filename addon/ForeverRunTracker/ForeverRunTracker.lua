@@ -23,7 +23,8 @@ local function db()
   -- run = index of its entry }, for dungeons entered since their last reset.
   d.open = d.open or {}
   d.encounters = d.encounters or {} -- [encounterID] = name, kept so a /reload doesn't lose them
-  d.minimap = d.minimap or { angle = 160 } -- the button's position on the minimap edge, in degrees
+  d.minimap = d.minimap or {}
+  d.minimap.angle = tonumber(d.minimap.angle) or 160 -- the button's position on the minimap edge, in degrees
   -- d.farm = { itemID = id, link = item link, id = time() set } while farming an item, else nil.
   -- Runs made or continued while farming are marked with entry.farm = d.farm.id.
   return d
@@ -252,7 +253,12 @@ local function placeButton()
   button:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * r, math.sin(a) * r)
 end
 
-local function dragUpdate()
+local function dragUpdate(self)
+  -- OnDragStop can be skipped (the minimap hidden mid-drag): stop once the button is released.
+  if not IsMouseButtonDown("LeftButton") then
+    self:SetScript("OnUpdate", nil)
+    return
+  end
   local mx, my = Minimap:GetCenter()
   local px, py = GetCursorPosition()
   local scale = Minimap:GetEffectiveScale()
@@ -260,18 +266,26 @@ local function dragUpdate()
   placeButton()
 end
 
--- Draws the tooltip, then redraws it every second while it's still ours, so the next-slot
--- countdown stays current. A local timer only: nothing is asked of the server.
-local function showTooltip()
-  if not GameTooltip:IsOwned(button) then return end
+local hovering, refreshing = false, false
+
+local function drawTooltip()
   GameTooltip:ClearLines()
   GameTooltip:AddLine("Forever Run Tracker")
   for _, line in ipairs(summary()) do GameTooltip:AddLine(line, 1, 1, 1) end
   GameTooltip:AddLine("Left-click: print to chat. Right-click: /reload (saves data). Drag: move.", 0.6, 0.6, 0.6)
   GameTooltip:Show()
-  C_Timer.After(1, showTooltip)
 end
 
+-- Redraws the tooltip every second while the mouse is over the button, so the next-slot countdown
+-- stays current. One loop at most, stopped by OnLeave; a local timer only, nothing asks the server.
+local function refresh()
+  if not hovering then
+    refreshing = false
+    return
+  end
+  if GameTooltip:IsOwned(button) then drawTooltip() end
+  C_Timer.After(1, refresh)
+end
 local function createButton()
   local b = CreateFrame("Button", "ForeverRunTrackerMinimapButton", Minimap)
   b:SetSize(31, 31)
@@ -298,10 +312,18 @@ local function createButton()
   b:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", dragUpdate) end)
   b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
   b:SetScript("OnEnter", function(self)
+    hovering = true
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    showTooltip()
+    drawTooltip()
+    if not refreshing then
+      refreshing = true
+      C_Timer.After(1, refresh)
+    end
   end)
-  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  b:SetScript("OnLeave", function()
+    hovering = false
+    GameTooltip:Hide()
+  end)
   button = b
   placeButton()
 end

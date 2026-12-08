@@ -17,7 +17,7 @@ read_globals = {
   "GetBuildInfo", "IsInInstance", "GetInstanceInfo",
   "INSTANCE_RESET_SUCCESS", "TRANSFER_ABORT_TOO_MANY_INSTANCES", "UnitGUID",
   "LOOT_ITEM_SELF", "UnitName",
-  "Minimap", "GameTooltip", "GetCursorPosition", "ReloadUI",
+  "Minimap", "GameTooltip", "GetCursorPosition", "ReloadUI", "IsMouseButtonDown",
 }
 
 -- Tests: busted globals; the WoW stub sandbox uses both Lua 5.1 and 5.4 APIs.
