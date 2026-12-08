@@ -16,7 +16,7 @@ read_globals = {
   "CreateFrame", "DEFAULT_CHAT_FRAME", "C_Timer", "time", "date",
   "GetBuildInfo", "IsInInstance", "GetInstanceInfo",
   "INSTANCE_RESET_SUCCESS", "TRANSFER_ABORT_TOO_MANY_INSTANCES", "UnitGUID",
-  "LOOT_ITEM_SELF", "UnitName",
+  "LOOT_ITEM_SELF", "UnitName", "GetMoney", "C_Item",
   "Minimap", "GameTooltip", "GetCursorPosition", "ReloadUI", "IsMouseButtonDown",
 }
 
