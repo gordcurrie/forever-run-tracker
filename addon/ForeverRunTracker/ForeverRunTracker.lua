@@ -1,7 +1,9 @@
 -- Forever Run Tracker: dungeon entries against the instance limit, and what bosses drop.
 -- See DESIGN.md at the repo root for the plan and what the Forever client does.
 --
--- /runs   show instance entries in the last hour, when the next slot frees up, and the last run
+-- /runs                    instance entries in the last hour, the last run, and the farm target
+-- /runs farm [item link]   farm that item: count runs and drops from now on
+-- /runs farm               stop farming
 
 local DB_VERSION = 1
 local LIMIT = 5 -- new instances per hour per account, confirmed on Forever
@@ -21,6 +23,7 @@ local function db()
   -- run = index of its entry }, for dungeons entered since their last reset.
   d.open = d.open or {}
   d.encounters = d.encounters or {} -- [encounterID] = name, kept so a /reload doesn't lose them
+  -- d.farm = { itemID = id, link = item link, since = time() } while farming an item, else nil
   return d
 end
 
@@ -124,11 +127,37 @@ local function parseLoot(msg)
   return id, tonumber(msg:match("|h|?r?x(%d+)")) or 1
 end
 
+-- Runs since the farm target was set, and how many of them dropped it.
+local function farmStats(farm)
+  local runs, drops = 0, 0
+  for _, e in ipairs(db().entries) do
+    if e.at >= farm.since then
+      runs = runs + 1
+      if e.loot and e.loot[farm.itemID] then drops = drops + 1 end
+    end
+  end
+  return runs, drops
+end
+
+-- "[Blueprint: Expert Campfire]: 23 runs, 1 drop (4.3%)"
+local function farmLine(farm)
+  local runs, drops = farmStats(farm)
+  local s = ("%s: %d run%s, %d drop%s"):format(farm.link, runs, runs == 1 and "" or "s",
+    drops, drops == 1 and "" or "s")
+  if runs > 0 then s = s .. (" (%.1f%%)"):format(100 * drops / runs) end
+  return s
+end
+
 local function onLoot(msg)
   local id, count = parseLoot(msg)
   if not id or not current then return end
   current.loot = current.loot or {}
+  local first = current.loot[id] == nil
   current.loot[id] = (current.loot[id] or 0) + count
+  local farm = db().farm
+  if first and farm and id == farm.itemID and current.at >= farm.since then
+    out(("%s dropped! %s."):format(farm.link, farmLine(farm)))
+  end
 end
 
 -- Boss loot is counted per boss on the run, separately from loot, so it doesn't matter whether this
@@ -156,11 +185,32 @@ local function lastRun()
   return ("Last run: %s, %d items, %d from bosses."):format(run.instance, items, fromBosses)
 end
 
+local function setFarm(arg)
+  local d = db()
+  if arg == "" then
+    d.farm = nil
+    out("Not farming anything.")
+    return
+  end
+  local id = tonumber(arg:match("|Hitem:(%d+)"))
+  if not id then
+    out("Usage: /runs farm [item link] (shift-click the item), or /runs farm to stop.")
+    return
+  end
+  -- Set inside a dungeon, the run you're in counts.
+  d.farm = { itemID = id, link = arg, since = current and current.at or time() }
+  out(("Farming %s. %s."):format(arg, farmLine(d.farm)))
+end
+
 SLASH_FRT1 = "/runs"
-SlashCmdList.FRT = function()
+SlashCmdList.FRT = function(msg)
+  local cmd, arg = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+  if cmd:lower() == "farm" then return setFarm(arg) end
   out(status(time()) .. ".")
   local last = lastRun()
   if last then out(last) end
+  local farm = db().farm
+  if farm then out(farmLine(farm) .. ".") end
 end
 
 local events = CreateFrame("Frame")

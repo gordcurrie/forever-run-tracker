@@ -270,4 +270,73 @@ describe("ForeverRunTracker", function()
       assert.equal("[Runs] Last run: Krol'dok Stronghold, 3 items, 1 from bosses.", lastChat(env))
     end)
   end)
+
+  describe("farm target", function()
+    local LINK = "|cnIQ3:|Hitem:274995::::::::60:1486::1::1:28:6326:::::|h[Slavecrusher Scepter]|h|r"
+    local SHOWN = LINK:gsub("|r", "") -- as wow.chatText shows it
+
+    local function farm(env, arg)
+      env.SlashCmdList.FRT("farm " .. (arg or ""))
+      return lastChat(env)
+    end
+
+    -- A run of Krol'dok after a reset, looting the given lines.
+    local function runWith(env, ...)
+      enter(env, nil)
+      wow.fire(env, "CHAT_MSG_SYSTEM", "Krol'dok Stronghold has been reset.")
+      enter(env, "Krol'dok Stronghold")
+      for _, line in ipairs({ ... }) do wow.fire(env, "CHAT_MSG_LOOT", line) end
+      env.now = env.now + 600
+    end
+
+    it("sets, shows and clears the target", function()
+      local env = boot()
+      assert.equal("[Runs] Farming " .. SHOWN .. ". " .. SHOWN .. ": 0 runs, 0 drops.", farm(env, LINK))
+      assert.same({ itemID = 274995, link = LINK, since = env.now }, env.ForeverRunTrackerDB.farm)
+      assert.equal("[Runs] Not farming anything.", farm(env))
+      assert.is_nil(env.ForeverRunTrackerDB.farm)
+    end)
+
+    it("explains usage without an item link", function()
+      local env = boot()
+      assert.equal("[Runs] Usage: /runs farm [item link] (shift-click the item), or /runs farm to stop.", farm(env, "campfire"))
+      assert.is_nil(env.ForeverRunTrackerDB.farm)
+    end)
+
+    it("counts runs since the target was set, and runs that dropped it", function()
+      local env = boot()
+      runWith(env, SCEPTER) -- before the target: not counted
+      enter(env, nil)
+      farm(env, LINK)
+      runWith(env, SILK)
+      runWith(env, SCEPTER, SILK)
+      runWith(env)
+      env.SlashCmdList.FRT("")
+      assert.equal("[Runs] " .. SHOWN .. ": 3 runs, 1 drop (33.3%).", lastChat(env))
+    end)
+
+    it("counts the run you're in when set inside a dungeon", function()
+      local env = boot()
+      enter(env, "Krol'dok Stronghold")
+      env.now = env.now + 300
+      farm(env, LINK)
+      wow.fire(env, "CHAT_MSG_LOOT", SCEPTER)
+      env.SlashCmdList.FRT("")
+      assert.equal("[Runs] " .. SHOWN .. ": 1 run, 1 drop (100.0%).", lastChat(env))
+    end)
+
+    it("announces a drop once per run", function()
+      local env = boot()
+      farm(env, LINK)
+      runWith(env, SILK)
+      enter(env, nil)
+      wow.fire(env, "CHAT_MSG_SYSTEM", "Krol'dok Stronghold has been reset.")
+      enter(env, "Krol'dok Stronghold")
+      wow.fire(env, "CHAT_MSG_LOOT", SCEPTER)
+      assert.equal("[Runs] " .. SHOWN .. " dropped! " .. SHOWN .. ": 2 runs, 1 drop (50.0%).", lastChat(env))
+      local before = #env.chat
+      wow.fire(env, "CHAT_MSG_LOOT", SCEPTER)
+      assert.equal(before, #env.chat)
+    end)
+  end)
 end)
