@@ -9,7 +9,7 @@
 
 local M = {}
 
--- Generic frame: records scripts, events and shown state; other methods are no-ops.
+-- Generic frame: records scripts, events (or RegisterAllEvents) and shown state; other methods are no-ops.
 local function newWidget(env, kind, name)
   local w = { kind = kind, name = name, scripts = {}, events = {}, shown = true }
   local methods = {
@@ -19,6 +19,7 @@ local function newWidget(env, kind, name)
       if env.__unknownEvents[e] then error("unknown event " .. e) end
       self.events[e] = true
     end,
+    RegisterAllEvents = function(self) self.allEvents = true end,
     Show = function(self) self.shown = true end,
     Hide = function(self) self.shown = false end,
     IsShown = function(self) return self.shown end,
@@ -29,6 +30,7 @@ end
 function M.new()
   local env = setmetatable({}, { __index = _G })
   env._G = env
+  env.unpack = unpack or table.unpack -- a Lua 5.1 global WoW has; missing on 5.4
   env.chat, env.frames, env.timers, env.__unknownEvents = {}, {}, {}, {}
   env.now = 1796412970
   env.time = function() return env.now end
@@ -49,7 +51,7 @@ function M.new()
     return false, "none"
   end
   env.GetInstanceInfo = function()
-    if env.instance then return (unpack or table.unpack)(env.instance) end
+    if env.instance then return env.unpack(env.instance) end
     return "Eastern Kingdoms", "none"
   end
   return env
@@ -74,7 +76,7 @@ end
 function M.fire(env, event, ...)
   local delivered = false
   for _, f in ipairs(env.frames) do
-    if f.events[event] then
+    if f.events[event] or f.allEvents then
       f.scripts.OnEvent(f, event, ...)
       delivered = true
     end
