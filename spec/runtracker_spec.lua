@@ -6,12 +6,15 @@ local wow = require("spec.wow")
 local ADDON = "addon/ForeverRunTracker/ForeverRunTracker.lua"
 local LIMIT_TEXT = "You have entered too many instances recently."
 
-local function boot()
+local function boot(setup)
   local env = wow.new()
   env.INSTANCE_RESET_SUCCESS = "%s has been reset."
   env.TRANSFER_ABORT_TOO_MANY_INSTANCES = LIMIT_TEXT
   env.UnitGUID = function() return env.playerGUID end
   env.playerGUID = "Player-1-A"
+  env.LOOT_ITEM_SELF = "You receive loot: %s."
+  env.UnitName = function() return "Ereur Ironward" end
+  if setup then setup(env) end
   wow.load(env, ADDON, "ForeverRunTracker")
   wow.fire(env, "PLAYER_LOGIN")
   return env
@@ -22,6 +25,10 @@ local function enter(env, name, id)
   env.instance = name and { name, "party", 0, "", 0, 0, false, id or 3039, 0, nil, false } or nil
   wow.fire(env, "PLAYER_ENTERING_WORLD", false, false)
 end
+
+-- Loot lines as Forever sends them (from the probe).
+local SILK = "You receive loot: |cnIQ1:|Hitem:4306::::::::60:1486:::::::::|h[Silk Cloth]|h|rx2"
+local SCEPTER = "You receive loot: |cnIQ3:|Hitem:274995::::::::60:1486::1::1:28:6326:::::|h[Slavecrusher Scepter]|h|r"
 
 local function lastChat(env)
   local chat = wow.chatText(env)
@@ -103,8 +110,9 @@ describe("ForeverRunTracker", function()
       local entries = {}
       for i, ago in ipairs({ ... }) do entries[i] = { at = env.now - ago, instance = "Stratholme" } end
       env.ForeverRunTrackerDB.entries = entries
+      local before = #env.chat
       env.SlashCmdList.FRT("")
-      return lastChat(env)
+      return wow.chatText(env)[before + 1] -- the status line, before "Last run"
     end
 
     it("shows free slots below the limit", function()
@@ -161,5 +169,105 @@ describe("ForeverRunTracker", function()
     assert.is_nil(("Krol'dok Stronghold has been reset!"):match(p))
     assert.is_nil(("Krol'dok Stronghold has been reset. Again."):match(p))
     assert.equal("Stratholme", ("Stratholme has been reset."):match(env.ForeverRunTracker.patternFrom("%1$s has been reset.")))
+  end)
+
+  describe("drops", function()
+    local function run(env) return env.ForeverRunTrackerDB.entries[#env.ForeverRunTrackerDB.entries] end
+
+    it("parses Forever's loot lines, and only your own loot", function()
+      local env = boot()
+      local parse = env.ForeverRunTracker.parseLoot
+      assert.same({ 4306, 2 }, { parse(SILK) })
+      assert.same({ 274995, 1 }, { parse(SCEPTER) })
+      assert.is_nil(parse("You receive item: |cnIQ1:|Hitem:4306::::|h[Silk Cloth]|h|r"))
+      assert.is_nil(parse("Iskwew receives loot: |cnIQ1:|Hitem:4306::::|h[Silk Cloth]|h|r"))
+    end)
+
+    it("adds loot to the current run", function()
+      local env = boot()
+      enter(env, "Krol'dok Stronghold")
+      wow.fire(env, "CHAT_MSG_LOOT", SILK)
+      wow.fire(env, "CHAT_MSG_LOOT", SILK)
+      wow.fire(env, "CHAT_MSG_LOOT", SCEPTER)
+      assert.same({ [4306] = 4, [274995] = 1 }, run(env).loot)
+    end)
+
+    it("adds loot after a re-entry to the same run, and ignores loot outside dungeons", function()
+      local env = boot()
+      enter(env, "Krol'dok Stronghold")
+      enter(env, nil)
+      wow.fire(env, "CHAT_MSG_LOOT", SILK)
+      enter(env, "Krol'dok Stronghold")
+      wow.fire(env, "CHAT_MSG_LOOT", SILK)
+      assert.equal(1, #env.ForeverRunTrackerDB.entries)
+      assert.same({ [4306] = 2 }, run(env).loot)
+    end)
+
+    it("adds loot only to this visit's run, not an older run of the same dungeon", function()
+      local env = boot()
+      enter(env, "Krol'dok Stronghold")
+      wow.fire(env, "CHAT_MSG_LOOT", SCEPTER)
+      env.instance = { nil, "party" } -- no name: no entry, so nowhere to put loot
+      wow.fire(env, "PLAYER_ENTERING_WORLD", false, false)
+      wow.fire(env, "CHAT_MSG_LOOT", SILK)
+      assert.same({ [274995] = 1 }, run(env).loot)
+    end)
+
+    it("keeps each character's loot on its own run", function()
+      local env = boot()
+      local entries = env.ForeverRunTrackerDB.entries
+      enter(env, "Krol'dok Stronghold") -- A's run
+      env.playerGUID = "Player-1-B"
+      enter(env, "Krol'dok Stronghold") -- B's run, the newest entry
+      env.playerGUID = "Player-1-A"
+      enter(env, "Krol'dok Stronghold") -- A re-enters its own instance
+      wow.fire(env, "CHAT_MSG_LOOT", SILK)
+      assert.same({ [4306] = 2 }, entries[1].loot)
+      assert.is_nil(entries[2].loot)
+    end)
+
+    it("counts boss loot per boss, separately from the same item from trash", function()
+      local env = boot()
+      enter(env, "Krol'dok Stronghold")
+      wow.fire(env, "CHAT_MSG_LOOT", SILK) -- trash
+      wow.fire(env, "ENCOUNTER_END", 3450, "Slavecrusher Grox", 1, 5, 1)
+      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 4306, "[Silk Cloth]", 1, "Ereur Ironward", "PALADIN")
+      wow.fire(env, "CHAT_MSG_LOOT", "You receive loot: |cnIQ1:|Hitem:4306::::|h[Silk Cloth]|h|r")
+      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3451, 274995, "[Slavecrusher Scepter]", 1, "Ereur Ironward-Forever", "PALADIN")
+      assert.same({ [4306] = 3 }, run(env).loot)
+      assert.same({ ["Slavecrusher Grox"] = { [4306] = 1 }, ["encounter 3451"] = { [274995] = 1 } }, run(env).bosses)
+    end)
+
+    it("remembers boss names across a /reload", function()
+      local env = boot()
+      wow.fire(env, "ENCOUNTER_START", 3450, "Slavecrusher Grox", 1, 5)
+      local saved = env.ForeverRunTrackerDB
+      env = boot(function(e) e.ForeverRunTrackerDB = saved end)
+      enter(env, "Krol'dok Stronghold")
+      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 274995, "[Slavecrusher Scepter]", 1, "Ereur Ironward", "PALADIN")
+      assert.same({ ["Slavecrusher Grox"] = { [274995] = 1 } }, run(env).bosses)
+    end)
+
+    it("ignores boss loot that went to someone else", function()
+      local env = boot()
+      enter(env, "Krol'dok Stronghold")
+      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 274995, "[Slavecrusher Scepter]", 1, "Iskwew", "DRUID")
+      assert.is_nil(run(env).bosses)
+    end)
+
+    it("handles a positional loot string", function()
+      local env = boot(function(e) e.LOOT_ITEM_SELF = "You receive loot: %1$s." end)
+      assert.same({ 4306, 2 }, { env.ForeverRunTracker.parseLoot(SILK) })
+    end)
+
+    it("shows the last run in /runs", function()
+      local env = boot()
+      enter(env, "Krol'dok Stronghold")
+      wow.fire(env, "CHAT_MSG_LOOT", SILK)
+      wow.fire(env, "CHAT_MSG_LOOT", SCEPTER)
+      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 274995, "[Slavecrusher Scepter]", 1, "Ereur Ironward", "PALADIN")
+      env.SlashCmdList.FRT("")
+      assert.equal("[Runs] Last run: Krol'dok Stronghold, 3 items, 1 from bosses.", lastChat(env))
+    end)
   end)
 end)

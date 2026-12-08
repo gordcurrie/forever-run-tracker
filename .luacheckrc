@@ -16,6 +16,7 @@ read_globals = {
   "CreateFrame", "DEFAULT_CHAT_FRAME", "C_Timer", "time", "date",
   "GetBuildInfo", "IsInInstance", "GetInstanceInfo",
   "INSTANCE_RESET_SUCCESS", "TRANSFER_ABORT_TOO_MANY_INSTANCES", "UnitGUID",
+  "LOOT_ITEM_SELF", "UnitName",
 }
 
 -- Tests: busted globals; the WoW stub sandbox uses both Lua 5.1 and 5.4 APIs.

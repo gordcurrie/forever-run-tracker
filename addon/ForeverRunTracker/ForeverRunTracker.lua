@@ -1,7 +1,7 @@
 -- Forever Run Tracker: dungeon entries against the instance limit, and what bosses drop.
 -- See DESIGN.md at the repo root for the plan and what the Forever client does.
 --
--- /runs   show instance entries in the last hour and when the next slot frees up
+-- /runs   show instance entries in the last hour, when the next slot frees up, and the last run
 
 local DB_VERSION = 1
 local LIMIT = 5 -- new instances per hour per account, confirmed on Forever
@@ -14,10 +14,13 @@ local function db()
   ForeverRunTrackerDB = ForeverRunTrackerDB or {}
   local d = ForeverRunTrackerDB
   d.version = DB_VERSION
-  d.entries = d.entries or {} -- { at = time(), instance = name, instanceID = id }
-  -- Per character, since instances are: d.open[playerGUID][name] = when last seen inside, for
-  -- dungeons entered since their last reset.
+  -- Each entry is a run: { at = time(), instance = name, instanceID = id,
+  --   loot = { [itemID] = count }, bosses = { [boss name] = { [itemID] = count } } }
+  d.entries = d.entries or {}
+  -- Per character, since instances are: d.open[playerGUID][name] = { seen = time last seen inside,
+  -- run = index of its entry }, for dungeons entered since their last reset.
   d.open = d.open or {}
+  d.encounters = d.encounters or {} -- [encounterID] = name, kept so a /reload doesn't lose them
   return d
 end
 
@@ -37,6 +40,12 @@ end
 
 local RESET_PATTERN = patternFrom(INSTANCE_RESET_SUCCESS or "%s has been reset.")
 local LIMIT_TEXT = TRANSFER_ABORT_TOO_MANY_INSTANCES or "You have entered too many instances recently."
+-- "You receive loot: ", compared as plain text: Forever's lines don't follow the stock format
+-- exactly, and this leaves out "You receive item: " (quest rewards, crafting).
+local LOOT_PREFIX = ((LOOT_ITEM_SELF or ""):gsub("%%%d+%$s", "%%s")):match("^(.-)%%s")
+if not LOOT_PREFIX or LOOT_PREFIX == "" then LOOT_PREFIX = "You receive loot: " end
+
+local current -- the run of the dungeon you're in this visit, or nil
 
 -- Times of the entries in the last hour, oldest first.
 local function recentTimes(now)
@@ -67,18 +76,24 @@ local function status(now)
 end
 
 local function onEnteringWorld()
+  current = nil
   local _, kind = IsInInstance()
   if kind ~= "party" then return end
   local name, _, _, _, _, _, _, instanceID = GetInstanceInfo()
   if not name then return end
-  local open, now = openFor(db()), time()
-  -- A re-entry doesn't count. An open dungeon not visited for an hour has probably been expired by
-  -- the server without a reset message, so it counts again.
-  local seen = open[name]
-  open[name] = now
-  if seen and now - seen < HOUR then return end
-  local d = db()
-  d.entries[#d.entries + 1] = { at = now, instance = name, instanceID = instanceID }
+  local d, now = db(), time()
+  local open = openFor(d)
+  -- A re-entry doesn't count, and continues its run. An open dungeon not visited for an hour has
+  -- probably been expired by the server without a reset message, so it counts again.
+  local o = open[name]
+  if type(o) == "table" and now - o.seen < HOUR and d.entries[o.run] then
+    o.seen = now
+    current = d.entries[o.run]
+    return
+  end
+  current = { at = now, instance = name, instanceID = instanceID }
+  d.entries[#d.entries + 1] = current
+  open[name] = { seen = now, run = #d.entries }
   out(("New instance: %s. %s."):format(name, status(now)))
 end
 
@@ -101,13 +116,56 @@ local function onSystemMessage(msg)
   end
 end
 
+-- itemID and count from "You receive loot: |c..|Hitem:4306:..|h[Silk Cloth]|h|rx2", or nil.
+local function parseLoot(msg)
+  if msg:sub(1, #LOOT_PREFIX) ~= LOOT_PREFIX then return end
+  local id = tonumber(msg:match("|Hitem:(%d+)"))
+  if not id then return end
+  return id, tonumber(msg:match("|h|?r?x(%d+)")) or 1
+end
+
+local function onLoot(msg)
+  local id, count = parseLoot(msg)
+  if not id or not current then return end
+  current.loot = current.loot or {}
+  current.loot[id] = (current.loot[id] or 0) + count
+end
+
+-- Boss loot is counted per boss on the run, separately from loot, so it doesn't matter whether this
+-- comes before or after the CHAT_MSG_LOOT line for the same item.
+local function onEncounterLoot(encounterID, itemID, _, quantity, playerName)
+  -- Someone else's, in a group. Strip a "-Realm" suffix before comparing.
+  if ((playerName or ""):gsub("%-.*$", "")) ~= UnitName("player") then return end
+  if not current or not itemID then return end
+  local boss = db().encounters[encounterID] or ("encounter " .. tostring(encounterID))
+  current.bosses = current.bosses or {}
+  current.bosses[boss] = current.bosses[boss] or {}
+  current.bosses[boss][itemID] = (current.bosses[boss][itemID] or 0) + (tonumber(quantity) or 1)
+end
+
+-- "Last run: Krol'dok Stronghold, 34 items, 1 from bosses."
+local function lastRun()
+  local entries = db().entries
+  local run = entries[#entries]
+  if not run then return end
+  local items, fromBosses = 0, 0
+  for _, n in pairs(run.loot or {}) do items = items + n end
+  for _, loot in pairs(run.bosses or {}) do
+    for _, n in pairs(loot) do fromBosses = fromBosses + n end
+  end
+  return ("Last run: %s, %d items, %d from bosses."):format(run.instance, items, fromBosses)
+end
+
 SLASH_FRT1 = "/runs"
 SlashCmdList.FRT = function()
   out(status(time()) .. ".")
+  local last = lastRun()
+  if last then out(last) end
 end
 
 local events = CreateFrame("Frame")
-for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "CHAT_MSG_SYSTEM" }) do
+for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "CHAT_MSG_SYSTEM", "CHAT_MSG_LOOT",
+  "ENCOUNTER_START", "ENCOUNTER_END", "ENCOUNTER_LOOT_RECEIVED" }) do
   pcall(events.RegisterEvent, events, e) -- an event this client lacks is skipped
 end
 events:SetScript("OnEvent", function(_, event, ...)
@@ -117,8 +175,15 @@ events:SetScript("OnEvent", function(_, event, ...)
     onEnteringWorld()
   elseif event == "CHAT_MSG_SYSTEM" then
     onSystemMessage((...))
+  elseif event == "CHAT_MSG_LOOT" then
+    onLoot((...))
+  elseif event == "ENCOUNTER_START" or event == "ENCOUNTER_END" then
+    local id, name = ...
+    if id and name then db().encounters[id] = name end
+  elseif event == "ENCOUNTER_LOOT_RECEIVED" then
+    onEncounterLoot(...)
   end
 end)
 
 -- Exposed for tests.
-ForeverRunTracker = { patternFrom = patternFrom }
+ForeverRunTracker = { patternFrom = patternFrom, parseLoot = parseLoot }

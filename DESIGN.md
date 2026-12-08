@@ -47,7 +47,7 @@ The limit counts new instances, not entries. Re-entering the same instance after
 
 ### v1 rule
 
-Keep, per character (instances are per character), the set of dungeons entered since their last reset, by name, with when each was last seen. Then:
+Keep, per character (instances are per character), the set of dungeons entered since their last reset, by name, with when each was last seen and the index of its run. Then:
 
 - **Entering.** On `PLAYER_ENTERING_WORLD`, when `IsInInstance()` returns `"party"` and the dungeon's name (the 1st value of `GetInstanceInfo()`) isn't in the set, record an entry `{ at, instance = name, instanceID }` and add the name to the set. A name already in the set is a re-entry and doesn't count, even after visiting other dungeons in between, unless it wasn't seen for an hour: the server has probably expired it without a reset message.
 - **Resets.** When `CHAT_MSG_SYSTEM` shows "<Dungeon> has been reset.", remove that name from the set. Match it through `INSTANCE_RESET_SUCCESS`, turned into a pattern with its magic characters escaped and `%s` captured, not a hard-coded string.
@@ -67,8 +67,9 @@ Forever allows 5 new instances per hour per account (see "Probe results"). So:
 
 Record what you receive, not what the loot window shows. Farming is solo with auto-loot, so what you receive is what dropped, and this avoids reading loot slots and de-duplicating re-opened corpses.
 
-- **Loot.** On `CHAT_MSG_LOOT`, take lines that start with the text of `LOOT_ITEM_SELF` before its `%s` ("You receive loot: "), compared as plain text, not a pattern. That leaves out `LOOT_ITEM_PUSHED_SELF` ("You receive item: ", quest rewards and crafting). Take the itemID from the link (`|Hitem:(%d+)`) and the count from an `x(%d+)` after the link, default 1. Forever's lines don't match the stock `"%sx%d."` format exactly (no trailing period was seen), so don't build a full pattern from the global strings. Record `{ at, instance, itemID, count, boss }`.
-- **Boss.** Map encounterID to name from `ENCOUNTER_START`/`ENCOUNTER_END`. `ENCOUNTER_LOOT_RECEIVED` gives the encounterID and itemID of boss loot: tag the drop with the same itemID recorded within 10 seconds either way (in the probe `CHAT_MSG_LOOT` came first, in the same second), using the name for that encounterID. Other loot is trash loot and has no boss.
+- **Loot.** On `CHAT_MSG_LOOT`, take lines that start with the text of `LOOT_ITEM_SELF` before its `%s` ("You receive loot: "), compared as plain text, not a pattern. That leaves out `LOOT_ITEM_PUSHED_SELF` ("You receive item: ", quest rewards and crafting). Take the itemID from the link (`|Hitem:(%d+)`) and the count from an `x(%d+)` after the link, default 1. Forever's lines don't match the stock `"%sx%d."` format exactly (no trailing period was seen), so don't build a full pattern from the global strings.
+- **Stored on the run.** Loot inside a dungeon is added to this visit's run: the entry made on entering, or, on a re-entry, the entry the character's open record points to. Nowhere else: with no run for this visit, loot isn't recorded. `loot = { [itemID] = count }`. AoE farming loots dozens of items a run, so per-run counts stay much smaller than one record per item, and the farm target becomes a lookup on each run. Loot outside dungeons isn't recorded.
+- **Boss.** Map encounterID to name from `ENCOUNTER_START`/`ENCOUNTER_END`. Save the map, so names survive a `/reload`. `ENCOUNTER_LOOT_RECEIVED` gives the encounterID, itemID, quantity and player of boss loot: when the player is you (ignoring a "-Realm" suffix), add it to `bosses = { [boss name] = { [itemID] = count } }` on the run. Counted apart from `loot`, it doesn't matter whether it arrives before or after the `CHAT_MSG_LOOT` line, and the same item from trash isn't counted as boss loot. Other loot is trash loot and has no boss.
 - **Groups.** In a group, items others loot or win aren't counted. Fine for v1, which is for solo farming.
 
 ## Farm target
