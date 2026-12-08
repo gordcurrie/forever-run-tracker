@@ -139,11 +139,14 @@ end
 
 local seen = {} -- events and UI errors already logged this session, for the once-only ones
 
+-- On Forever, an event registered both ways is delivered twice, so register by name only when
+-- RegisterAllEvents isn't available.
 local frame = CreateFrame("Frame")
-for _, e in ipairs(EVENTS) do
-  pcall(frame.RegisterEvent, frame, e) -- an event this client lacks is skipped
+if not (frame.RegisterAllEvents and pcall(frame.RegisterAllEvents, frame)) then
+  for _, e in ipairs(EVENTS) do
+    pcall(frame.RegisterEvent, frame, e) -- an event this client lacks is skipped
+  end
 end
-if frame.RegisterAllEvents then pcall(frame.RegisterAllEvents, frame) end
 
 frame:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_LOGIN" then
