@@ -380,4 +380,107 @@ describe("ForeverRunTracker", function()
       assert.equal(before, #env.chat)
     end)
   end)
+
+  describe("minimap button", function()
+    local function button(env) return env.ForeverRunTrackerMinimapButton end
+
+    it("sits on the minimap edge at the saved angle", function()
+      local env = boot()
+      local p = button(env).point
+      -- 160 degrees, radius 140 / 2 + 10 = 80
+      assert.near(math.cos(math.rad(160)) * 80, p.x, 1e-9)
+      assert.near(math.sin(math.rad(160)) * 80, p.y, 1e-9)
+    end)
+
+    it("moves around the edge when dragged, and saves the angle", function()
+      local env = boot()
+      local b = button(env)
+      b.scripts.OnDragStart(b)
+      env.cursor = { 100, 180 } -- straight above the minimap's center (100, 100)
+      b.scripts.OnUpdate(b)
+      b.scripts.OnDragStop(b)
+      assert.near(90, env.ForeverRunTrackerDB.minimap.angle, 1e-9)
+      assert.near(80, b.point.y, 1e-9)
+      assert.is_nil(b.scripts.OnUpdate)
+    end)
+
+    it("stops following the cursor once released, even without OnDragStop", function()
+      local env = boot()
+      local b = button(env)
+      b.scripts.OnDragStart(b)
+      env.mouseDown = false
+      env.cursor = { 100, 180 }
+      b.scripts.OnUpdate(b)
+      assert.is_nil(b.scripts.OnUpdate)
+      assert.equal(160, env.ForeverRunTrackerDB.minimap.angle)
+    end)
+
+    it("falls back to the default angle when the saved one is missing", function()
+      local env = boot(function(e) e.ForeverRunTrackerDB = { minimap = {} } end)
+      assert.equal(160, env.ForeverRunTrackerDB.minimap.angle)
+    end)
+
+    it("shows the /runs lines in its tooltip, refreshed every second while hovered", function()
+      local env = boot()
+      local b, tip = button(env), env.GameTooltip
+      enter(env, "Krol'dok Stronghold")
+      b.scripts.OnEnter(b)
+      assert.same({
+        "Forever Run Tracker",
+        "1 of 5 this hour (4 free).",
+        "Last run: Krol'dok Stronghold, 0 items, 0 from bosses.",
+        "Left-click: print to chat. Right-click: /reload (saves data). Drag: move.",
+      }, tip.lines)
+      wow.fire(env, "CHAT_MSG_LOOT", SILK)
+      wow.tick(env)
+      assert.equal("Last run: Krol'dok Stronghold, 2 items, 0 from bosses.", tip.lines[3])
+      b.scripts.OnLeave(b)
+      wow.tick(env) -- the refresh stops on leaving, though the client keeps the tooltip's owner
+      assert.same({}, env.timers)
+    end)
+
+    it("stops refreshing, without re-showing, when something else hides the tooltip", function()
+      local env = boot()
+      local b, tip = button(env), env.GameTooltip
+      b.scripts.OnEnter(b)
+      tip:Hide() -- other UI code; the owner stays the button
+      wow.tick(env)
+      assert.is_false(tip:IsShown())
+      assert.same({}, env.timers)
+    end)
+
+    it("falls back to the default angle when the saved button data is malformed", function()
+      local env = boot(function(e) e.ForeverRunTrackerDB = { minimap = true } end)
+      assert.equal(160, env.ForeverRunTrackerDB.minimap.angle)
+    end)
+
+    it("runs one refresh loop however often the mouse comes back", function()
+      local env = boot()
+      local b = button(env)
+      for _ = 1, 3 do
+        b.scripts.OnEnter(b)
+        b.scripts.OnLeave(b)
+      end
+      b.scripts.OnEnter(b)
+      assert.equal(1, #env.timers)
+      wow.tick(env)
+      assert.equal(1, #env.timers)
+    end)
+
+    it("prints /runs on left-click and reloads on right-click", function()
+      local env = boot()
+      local b = button(env)
+      b.scripts.OnClick(b, "LeftButton")
+      assert.equal("[Runs] 0 of 5 this hour (5 free).", lastChat(env))
+      assert.equal(0, env.reloads)
+      b.scripts.OnClick(b, "RightButton")
+      assert.equal(1, env.reloads)
+    end)
+  end)
+
+  it("stub client: an unmodelled frame method fails loudly", function()
+    local env = wow.new()
+    assert.has_error(function() env.CreateFrame("Frame"):SetAlpha(1) end,
+      "stub Frame has no method SetAlpha; add it to spec/wow.lua")
+  end)
 end)

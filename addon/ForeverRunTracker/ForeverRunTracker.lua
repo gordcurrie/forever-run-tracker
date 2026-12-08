@@ -23,6 +23,8 @@ local function db()
   -- run = index of its entry }, for dungeons entered since their last reset.
   d.open = d.open or {}
   d.encounters = d.encounters or {} -- [encounterID] = name, kept so a /reload doesn't lose them
+  if type(d.minimap) ~= "table" then d.minimap = {} end
+  d.minimap.angle = tonumber(d.minimap.angle) or 160 -- the button's position on the minimap edge, in degrees
   -- d.farm = { itemID = id, link = item link, id = time() set } while farming an item, else nil.
   -- Runs made or continued while farming are marked with entry.farm = d.farm.id.
   return d
@@ -223,15 +225,104 @@ local function setFarm(arg)
   out(("Farming %s. %s."):format(link, farmLine(d.farm)))
 end
 
+-- What /runs prints and the button's tooltip shows.
+local function summary()
+  local lines = { status(time()) .. "." }
+  lines[#lines + 1] = lastRun()
+  local farm = db().farm
+  if farm then lines[#lines + 1] = farmLine(farm) .. "." end
+  return lines
+end
+
 SLASH_FRT1 = "/runs"
 SlashCmdList.FRT = function(msg)
   local cmd, arg = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
   if cmd:lower() == "farm" then return setFarm(arg) end
-  out(status(time()) .. ".")
-  local last = lastRun()
-  if last then out(last) end
-  local farm = db().farm
-  if farm then out(farmLine(farm) .. ".") end
+  for _, line in ipairs(summary()) do out(line) end
+end
+
+-- Minimap button: left-click prints /runs, right-click reloads (which writes the saved data to
+-- disk), drag moves it around the minimap edge. The pattern is Forever Gear Check's.
+
+local button
+
+local function placeButton()
+  local a = math.rad(db().minimap.angle)
+  local r = Minimap:GetWidth() / 2 + 10
+  button:ClearAllPoints()
+  button:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * r, math.sin(a) * r)
+end
+
+local function dragUpdate(self)
+  -- OnDragStop can be skipped (the minimap hidden mid-drag): stop once the button is released.
+  if not IsMouseButtonDown("LeftButton") then
+    self:SetScript("OnUpdate", nil)
+    return
+  end
+  local mx, my = Minimap:GetCenter()
+  local px, py = GetCursorPosition()
+  local scale = Minimap:GetEffectiveScale()
+  db().minimap.angle = math.deg(math.atan2(py / scale - my, px / scale - mx))
+  placeButton()
+end
+
+local refreshing = false
+
+local function drawTooltip()
+  GameTooltip:ClearLines()
+  GameTooltip:AddLine("Forever Run Tracker")
+  for _, line in ipairs(summary()) do GameTooltip:AddLine(line, 1, 1, 1) end
+  GameTooltip:AddLine("Left-click: print to chat. Right-click: /reload (saves data). Drag: move.", 0.6, 0.6, 0.6)
+  GameTooltip:Show()
+end
+
+-- Redraws the tooltip every second while it's shown for the button, so the next-slot countdown
+-- stays current. It stops as soon as the tooltip is hidden (OnLeave, or anything else) or taken by
+-- another frame, and never re-shows it. One loop at most; a local timer, nothing asks the server.
+local function refresh()
+  if not (GameTooltip:IsShown() and GameTooltip:IsOwned(button)) then
+    refreshing = false
+    return
+  end
+  drawTooltip()
+  C_Timer.After(1, refresh)
+end
+local function createButton()
+  local b = CreateFrame("Button", "ForeverRunTrackerMinimapButton", Minimap)
+  b:SetSize(31, 31)
+  b:SetFrameStrata("MEDIUM")
+  b:SetFrameLevel(8)
+  local bg = b:CreateTexture(nil, "BACKGROUND")
+  bg:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+  bg:SetSize(20, 20)
+  bg:SetPoint("CENTER")
+  local icon = b:CreateTexture(nil, "ARTWORK")
+  icon:SetTexture("Interface\\Icons\\Spell_Fire_Fire") -- a campfire
+  icon:SetSize(20, 20)
+  icon:SetPoint("CENTER")
+  local border = b:CreateTexture(nil, "OVERLAY")
+  border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+  border:SetSize(53, 53)
+  border:SetPoint("TOPLEFT")
+  b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  b:RegisterForDrag("LeftButton")
+  b:SetScript("OnClick", function(_, mouse)
+    if mouse == "RightButton" then ReloadUI() else SlashCmdList.FRT("") end -- ReloadUI is allowed from a click
+  end)
+  b:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", dragUpdate) end)
+  b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+  b:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    drawTooltip()
+    if not refreshing then
+      refreshing = true
+      C_Timer.After(1, refresh)
+    end
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  button = b
+  placeButton()
 end
 
 local events = CreateFrame("Frame")
@@ -242,6 +333,7 @@ end
 events:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_LOGIN" then
     db()
+    createButton()
   elseif event == "PLAYER_ENTERING_WORLD" then
     onEnteringWorld()
   elseif event == "CHAT_MSG_SYSTEM" then

@@ -9,9 +9,17 @@
 
 local M = {}
 
--- Generic frame: records scripts, events and shown state; other methods are no-ops.
+-- Methods the stub accepts and ignores. Any other method not defined below raises an error, so a
+-- call the stub doesn't model fails loudly instead of silently doing nothing; add it here (or model
+-- it) when the addon starts using it.
+local NO_OPS = {
+  "SetSize", "SetFrameStrata", "SetFrameLevel", "SetTexture", "ClearAllPoints", "SetHighlightTexture",
+  "RegisterForClicks", "RegisterForDrag",
+}
+
+-- Generic frame/widget: records scripts, events, shown state, position and tooltip lines.
 local function newWidget(env, kind, name)
-  local w = { kind = kind, name = name, scripts = {}, events = {}, shown = true }
+  local w = { kind = kind, name = name, scripts = {}, events = {}, shown = true, lines = {} }
   local methods = {
     SetScript = function(self, k, f) self.scripts[k] = f end,
     GetScript = function(self, k) return self.scripts[k] end,
@@ -20,16 +28,35 @@ local function newWidget(env, kind, name)
       self.events[e] = true
     end,
     Show = function(self) self.shown = true end,
-    Hide = function(self) self.shown = false end,
+    Hide = function(self) self.shown = false end, -- like the client, keeps the owner
     IsShown = function(self) return self.shown end,
+    CreateTexture = function() return newWidget(env, "Texture") end,
+    SetPoint = function(self, _, _, _, x, y) self.point = { x = x, y = y } end,
+    GetWidth = function() return 140 end,
+    GetCenter = function() return 100, 100 end,
+    GetEffectiveScale = function() return 1 end,
+    -- GameTooltip
+    SetOwner = function(self, owner) self.owner, self.lines = owner, {} end,
+    IsOwned = function(self, owner) return self.owner == owner end,
+    ClearLines = function(self) self.lines = {} end,
+    AddLine = function(self, text) self.lines[#self.lines + 1] = text end,
   }
-  return setmetatable(w, { __index = function(_, k) return methods[k] or function() end end })
+  for _, m in ipairs(NO_OPS) do methods[m] = methods[m] or function() end end
+  return setmetatable(w, { __index = function(_, k)
+    local m = methods[k]
+    -- WoW methods are capitalized; lowercase keys are the stub's own fields, which may be unset.
+    if not m and type(k) == "string" and k:match("^%u") then
+      error(("stub %s has no method %s; add it to spec/wow.lua"):format(kind, k), 2)
+    end
+    return m
+  end })
 end
 
 function M.new()
   local env = setmetatable({}, { __index = _G })
   env._G = env
   env.unpack = unpack or table.unpack -- a Lua 5.1 global WoW has; missing on 5.4
+  env.math = setmetatable({ atan2 = math.atan2 or math.atan }, { __index = math }) -- same for atan2
   env.chat, env.frames, env.timers, env.__unknownEvents = {}, {}, {}, {}
   env.now = 1796412970
   env.time = function() return env.now end
@@ -43,6 +70,14 @@ function M.new()
     return w
   end
   env.C_Timer = { After = function(_, f) env.timers[#env.timers + 1] = f end }
+  env.Minimap = newWidget(env, "Minimap")
+  env.GameTooltip = newWidget(env, "GameTooltip")
+  env.cursor = { 100, 100 }
+  env.GetCursorPosition = function() return env.cursor[1], env.cursor[2] end
+  env.mouseDown = true
+  env.IsMouseButtonDown = function() return env.mouseDown end
+  env.reloads = 0
+  env.ReloadUI = function() env.reloads = env.reloads + 1 end
   env.GetBuildInfo = function() return "1.60.1", "71139", "Dec 4 2026", 16001 end
   -- Outside an instance by default; tests set env.instance = { name, type, ..., instanceID }.
   env.IsInInstance = function()
@@ -86,6 +121,13 @@ end
 -- Runs pending C_Timer callbacks, including ones they schedule.
 function M.runTimers(env)
   while #env.timers > 0 do table.remove(env.timers, 1)() end
+end
+
+-- Runs the C_Timer callbacks pending now, but not ones they schedule: one tick of a repeating timer.
+function M.tick(env)
+  local due = env.timers
+  env.timers = {}
+  for _, f in ipairs(due) do f() end
 end
 
 -- Chat messages with color codes removed.
