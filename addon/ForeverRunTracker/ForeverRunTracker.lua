@@ -1,7 +1,7 @@
 -- Forever Run Tracker: dungeon entries against the instance limit, and what bosses drop.
 -- See DESIGN.md at the repo root for the plan and what the Forever client does.
 --
--- /runs   show instance entries in the last hour and when the next slot frees up
+-- /runs   show instance entries in the last hour, when the next slot frees up, and the last run
 
 local DB_VERSION = 1
 local LIMIT = 5 -- new instances per hour per account, confirmed on Forever
@@ -14,7 +14,9 @@ local function db()
   ForeverRunTrackerDB = ForeverRunTrackerDB or {}
   local d = ForeverRunTrackerDB
   d.version = DB_VERSION
-  d.entries = d.entries or {} -- { at = time(), instance = name, instanceID = id }
+  -- Each entry is a run: { at = time(), instance = name, instanceID = id,
+  --   loot = { [itemID] = count }, boss = { [itemID] = encounter name } }
+  d.entries = d.entries or {}
   -- Per character, since instances are: d.open[playerGUID][name] = when last seen inside, for
   -- dungeons entered since their last reset.
   d.open = d.open or {}
@@ -37,6 +39,11 @@ end
 
 local RESET_PATTERN = patternFrom(INSTANCE_RESET_SUCCESS or "%s has been reset.")
 local LIMIT_TEXT = TRANSFER_ABORT_TOO_MANY_INSTANCES or "You have entered too many instances recently."
+-- "You receive loot: ", compared as plain text: Forever's lines don't follow the stock format
+-- exactly, and this leaves out "You receive item: " (quest rewards, crafting).
+local LOOT_PREFIX = (LOOT_ITEM_SELF or "You receive loot: %s."):match("^(.-)%%s")
+
+local encounterNames = {} -- [encounterID] = name, from ENCOUNTER_START/END this session
 
 -- Times of the entries in the last hour, oldest first.
 local function recentTimes(now)
@@ -101,13 +108,66 @@ local function onSystemMessage(msg)
   end
 end
 
+-- The run in the dungeon you're in: its latest entry. nil outside, or if it was never recorded.
+local function currentRun()
+  local _, kind = IsInInstance()
+  if kind ~= "party" then return end
+  local name = GetInstanceInfo()
+  local entries = db().entries
+  for i = #entries, 1, -1 do
+    if entries[i].instance == name then return entries[i] end
+  end
+end
+
+-- itemID and count from "You receive loot: |c..|Hitem:4306:..|h[Silk Cloth]|h|rx2", or nil.
+local function parseLoot(msg)
+  if msg:sub(1, #LOOT_PREFIX) ~= LOOT_PREFIX then return end
+  local id = tonumber(msg:match("|Hitem:(%d+)"))
+  if not id then return end
+  return id, tonumber(msg:match("|h|?r?x(%d+)")) or 1
+end
+
+local function onLoot(msg)
+  local id, count = parseLoot(msg)
+  local run = id and currentRun()
+  if not run then return end
+  run.loot = run.loot or {}
+  run.loot[id] = (run.loot[id] or 0) + count
+end
+
+-- Boss loot: tagged by itemID on the run, so it doesn't matter whether this comes before or after
+-- the CHAT_MSG_LOOT line for the same item.
+local function onEncounterLoot(encounterID, itemID, _, _, playerName)
+  if playerName ~= UnitName("player") then return end -- someone else's, in a group
+  local run = currentRun()
+  if not run or not itemID then return end
+  run.boss = run.boss or {}
+  run.boss[itemID] = encounterNames[encounterID] or ("encounter " .. tostring(encounterID))
+end
+
+-- "Last run: Krol'dok Stronghold, 34 items, 1 from bosses."
+local function lastRun()
+  local entries = db().entries
+  local run = entries[#entries]
+  if not run then return end
+  local items, fromBosses = 0, 0
+  for id, n in pairs(run.loot or {}) do
+    items = items + n
+    if run.boss and run.boss[id] then fromBosses = fromBosses + n end
+  end
+  return ("Last run: %s, %d items, %d from bosses."):format(run.instance, items, fromBosses)
+end
+
 SLASH_FRT1 = "/runs"
 SlashCmdList.FRT = function()
   out(status(time()) .. ".")
+  local last = lastRun()
+  if last then out(last) end
 end
 
 local events = CreateFrame("Frame")
-for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "CHAT_MSG_SYSTEM" }) do
+for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "CHAT_MSG_SYSTEM", "CHAT_MSG_LOOT",
+  "ENCOUNTER_START", "ENCOUNTER_END", "ENCOUNTER_LOOT_RECEIVED" }) do
   pcall(events.RegisterEvent, events, e) -- an event this client lacks is skipped
 end
 events:SetScript("OnEvent", function(_, event, ...)
@@ -117,8 +177,15 @@ events:SetScript("OnEvent", function(_, event, ...)
     onEnteringWorld()
   elseif event == "CHAT_MSG_SYSTEM" then
     onSystemMessage((...))
+  elseif event == "CHAT_MSG_LOOT" then
+    onLoot((...))
+  elseif event == "ENCOUNTER_START" or event == "ENCOUNTER_END" then
+    local id, name = ...
+    encounterNames[id] = name
+  elseif event == "ENCOUNTER_LOOT_RECEIVED" then
+    onEncounterLoot(...)
   end
 end)
 
 -- Exposed for tests.
-ForeverRunTracker = { patternFrom = patternFrom }
+ForeverRunTracker = { patternFrom = patternFrom, parseLoot = parseLoot }
