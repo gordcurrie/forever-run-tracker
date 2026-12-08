@@ -182,8 +182,10 @@ end
 -- Boss loot is counted per boss on the run, separately from loot, so it doesn't matter whether this
 -- comes before or after the CHAT_MSG_LOOT line for the same item.
 local function onEncounterLoot(encounterID, itemID, _, quantity, playerName)
-  -- Someone else's, in a group. Strip a "-Realm" suffix before comparing.
-  if ((playerName or ""):gsub("%-.*$", "")) ~= UnitName("player") then return end
+  -- Skip someone else's, in a group. Forever gives the looter as "Name Surname" ("Ereur Ironward")
+  -- where UnitName("player") is just "Ereur"; strip a "-Realm" suffix too.
+  local looter, me = (playerName or ""):gsub("%-.*$", ""), UnitName("player") or ""
+  if looter ~= me and looter:sub(1, #me + 1) ~= me .. " " then return end
   if not current or not itemID then return end
   local boss = db().encounters[encounterID] or ("encounter " .. tostring(encounterID))
   recordLoot(itemID, function(run)

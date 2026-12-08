@@ -13,7 +13,7 @@ local function boot(setup)
   env.UnitGUID = function() return env.playerGUID end
   env.playerGUID = "Player-1-A"
   env.LOOT_ITEM_SELF = "You receive loot: %s."
-  env.UnitName = function() return "Ereur Ironward" end
+  env.UnitName = function() return "Ereur" end -- the looter in boss loot events is "Ereur Ironward"
   if setup then setup(env) end
   wow.load(env, ADDON, "ForeverRunTracker")
   wow.fire(env, "PLAYER_LOGIN")
@@ -252,6 +252,7 @@ describe("ForeverRunTracker", function()
       local env = boot()
       enter(env, "Krol'dok Stronghold")
       wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 274995, "[Slavecrusher Scepter]", 1, "Iskwew", "DRUID")
+      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 274995, "[Slavecrusher Scepter]", 1, "Ereurwen Ash", "DRUID")
       assert.is_nil(run(env).bosses)
     end)
 
