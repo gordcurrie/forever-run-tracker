@@ -11,7 +11,7 @@ The motivating case: farming Blueprint: Expert Campfire and running into the ins
 ## Goals
 
 - **Instance limit.** Show how many new instances you've entered in the last hour, and when the next slot frees up, e.g. `4 of 5 this hour, next slot in 12:40`.
-- **Drops.** Record every item in each loot window, tagged with the dungeon and the boss.
+- **Drops.** Record every item you receive (`CHAT_MSG_LOOT`), tagged with the dungeon and, for boss loot, the boss.
 - **Farm target.** Pick one item (`/runs farm [item link]`) and show runs and drops for it, e.g. `Blueprint: Expert Campfire: 23 runs, 1 drop (4.3%)`.
 
 Out of scope for v1: raid lockouts, sharing data between players, any automation.
@@ -20,7 +20,7 @@ Out of scope for v1: raid lockouts, sharing data between players, any automation
 
 This comes from probing the client while building Forever Gear Check (github.com/gordcurrie/forever-gear-check, README "Probe results"):
 
-- **Client and API.** The client is 1.60.1 (build 71139), Interface `16001`. Forever runs a modern client API, not the Classic one. Most classic global functions are missing, and their `C_*` replacements work (`C_Item`, `C_TooltipInfo`, `C_Spell`, `C_Container`, `C_Timer`). Prefer the `C_*` call, and wrap calls in `pcall` when unsure a function exists.
+- **Client and API.** The client is 1.60.1, Interface `16001` (build 71139 then; build 71309 by the probe below, same Interface). Forever runs a modern client API, not the Classic one. Most classic global functions are missing, and their `C_*` replacements work (`C_Item`, `C_TooltipInfo`, `C_Spell`, `C_Container`, `C_Timer`). Prefer the `C_*` call, and wrap calls in `pcall` when unsure a function exists.
 - **Events.** Register them through `pcall`, so an event this client lacks is skipped instead of erroring.
 - **Saving.** SavedVariables are written only on `/reload` or logout. A right-click on the minimap button to `/reload` (as Forever Gear Check does) is a nice touch.
 - **Errors.** Error messages come through `UI_ERROR_MESSAGE` (`messageType, message`) and system chat through `CHAT_MSG_SYSTEM`.
@@ -29,7 +29,7 @@ This comes from probing the client while building Forever Gear Check (github.com
 
 From `addon/ForeverRunProbe`, run on 2026-12-07 (build 71309) in Krol'dok Stronghold, AoE farming solo with auto-loot:
 
-- **Instances.** Inside a dungeon, `GetInstanceInfo()` returns `name, "party", 0, "", 0, 0, false, instanceID, 0, nil, false`. The instanceID is the 8th value (3039 for Krol'dok Stronghold), and difficultyID is 0. Outside, `IsInInstance()` is `false, "none"` and the instanceID is 0. Creature GUIDs carry the same instanceID.
+- **Instances.** Inside a dungeon, `GetInstanceInfo()` returns `name, "party", 0, "", 0, 0, false, instanceID, 0, nil, false`. The instanceID is the 8th value (3039 for Krol'dok Stronghold). difficultyID is 0 here but 1 in `ENCOUNTER_END`, so don't key or join anything on difficulty. Outside, `IsInInstance()` is `false, "none"` and the instanceID is 0. Creature GUIDs carry the same instanceID.
 - **Resets.** "Krol'dok Stronghold has been reset." arrives in `CHAT_MSG_SYSTEM`. The client string is `INSTANCE_RESET_SUCCESS` (`"%s has been reset."`).
 - **The limit.** 5 new instances an hour, as in Classic Era. The 6th entry, at 20:31, was refused with "You have entered too many instances recently." in `CHAT_MSG_SYSTEM` (not `UI_ERROR_MESSAGE`). The client string is `TRANSFER_ABORT_TOO_MANY_INSTANCES`. Entering the same instance again without a reset (20:10) didn't count toward the limit.
 - **Boss kills.** `ENCOUNTER_START` and `ENCOUNTER_END` fire for dungeon bosses: `3450, "Slavecrusher Grox", 1, 5, 1` (encounterID, name, difficultyID, groupSize, success).
@@ -47,12 +47,12 @@ The limit counts new instances, not entries. Re-entering the same instance after
 
 ### v1 rule
 
-Record an entry on `PLAYER_ENTERING_WORLD` when `IsInInstance()` returns `"party"` and the zone is either:
+Keep the set of dungeons entered since their last reset, by name. Then:
 
-- **a different dungeon** from your last entry (by instanceID, the 8th value of `GetInstanceInfo()`), or
-- **the same dungeon after it was reset**, which `CHAT_MSG_SYSTEM` reports as "<Dungeon> has been reset." (matched through `INSTANCE_RESET_SUCCESS`, not a hard-coded string).
+- **Entering.** On `PLAYER_ENTERING_WORLD`, when `IsInInstance()` returns `"party"` and the dungeon's name (the 1st value of `GetInstanceInfo()`) isn't in the set, record an entry `{ at, instance = name, instanceID }` and add the name to the set. A name already in the set is a re-entry and doesn't count, even after visiting other dungeons in between.
+- **Resets.** When `CHAT_MSG_SYSTEM` shows "<Dungeon> has been reset.", remove that name from the set. Match it through `INSTANCE_RESET_SUCCESS`, turned into a pattern with its magic characters escaped and `%s` captured, not a hard-coded string.
 
-Being led into a fresh copy by someone else's reset, or by joining a group, isn't caught by this. That's fine for v1; the limit message below flags it when it matters.
+The set is keyed by name because the reset message gives only the name. Being led into a fresh copy by someone else's reset, by joining a group, or after the server expires an empty instance, isn't caught by this. That's fine for v1; the limit message below flags it when it matters.
 
 ### The limit
 
@@ -60,16 +60,17 @@ Forever allows 5 new instances per hour per account (see "Probe results"). So:
 
 - The limit is a constant, 5.
 - Entries older than an hour drop off. The next free slot is at the oldest recent entry plus 60 minutes.
-- When `CHAT_MSG_SYSTEM` shows `TRANSFER_ABORT_TOO_MANY_INSTANCES`, print the time to the next free slot. If fewer than 5 entries were recorded, some were missed (see "v1 rule"); note it so the count can be trusted less.
+- When `CHAT_MSG_SYSTEM` shows `TRANSFER_ABORT_TOO_MANY_INSTANCES`, print the time to the next free slot. If fewer than 5 recent entries were recorded, some were missed (see "v1 rule"), so the computed time may be wrong: say so, and with no recent entry at all print "next slot unknown" instead of a time.
 - Save account-wide (`SavedVariables`, not `SavedVariablesPerCharacter`), since the limit is per account.
 
 ## Drops
 
 Record what you receive, not what the loot window shows. Farming is solo with auto-loot, so what you receive is what dropped, and this avoids reading loot slots and de-duplicating re-opened corpses.
 
-- **Loot.** On `CHAT_MSG_LOOT`, take lines matching `LOOT_ITEM_SELF` or `LOOT_ITEM_SELF_MULTIPLE` ("You receive loot: ..."), not `LOOT_ITEM_PUSHED_SELF` (quest rewards, crafting). Record `{ at, instance, itemID, count, boss }`, with the itemID from the link.
-- **Boss.** `ENCOUNTER_LOOT_RECEIVED` names the encounter for boss loot. Tag the matching item (same itemID, within a few seconds) with the boss name from the last `ENCOUNTER_END`. Other loot is trash loot and has no boss.
+- **Loot.** On `CHAT_MSG_LOOT`, take lines that start with the text of `LOOT_ITEM_SELF` before its `%s` ("You receive loot: "), compared as plain text, not a pattern. That leaves out `LOOT_ITEM_PUSHED_SELF` ("You receive item: ", quest rewards and crafting). Take the itemID from the link (`|Hitem:(%d+)`) and the count from an `x(%d+)` after the link, default 1. Forever's lines don't match the stock `"%sx%d."` format exactly (no trailing period was seen), so don't build a full pattern from the global strings. Record `{ at, instance, itemID, count, boss }`.
+- **Boss.** Map encounterID to name from `ENCOUNTER_START`/`ENCOUNTER_END`. `ENCOUNTER_LOOT_RECEIVED` gives the encounterID and itemID of boss loot: tag the drop with the same itemID recorded within 10 seconds either way (in the probe `CHAT_MSG_LOOT` came first, in the same second), using the name for that encounterID. Other loot is trash loot and has no boss.
 - **Groups.** In a group, items others loot or win aren't counted. Fine for v1, which is for solo farming.
+
 ## Farm target
 
 - `/runs farm <item link>` sets the target; `/runs farm` alone clears it.
@@ -101,4 +102,6 @@ Nothing runs on a timer that asks the server for data.
 
 ## Open questions
 
-None. The in-game ones are answered in "Probe results"; `addon/ForeverRunProbe` can be removed once the tracking is built.
+The in-game questions are answered in "Probe results"; `addon/ForeverRunProbe` can be removed once the tracking is built. One is left:
+
+1. **Daily cap.** Classic Era also caps instances at 30 a day. Unverified on Forever; if it exists, the limit message shows up with fewer than 5 recent entries.
