@@ -10,7 +10,7 @@ The motivating case: farming Blueprint: Expert Campfire and running into the ins
 
 ## Goals
 
-- **Instance limit.** Show how many new instances you've entered in the last hour, and when the next slot frees up, e.g. `4 of 5 this hour, next slot in 12:40`.
+- **Instance limit.** Show how many new instances you've entered in the last hour, and when the next slot frees up, e.g. `3 of 5 this hour (2 free)`, or at the limit `5 of 5 this hour, next slot in 12:40`.
 - **Drops.** Record every item you receive (`CHAT_MSG_LOOT`), tagged with the dungeon and, for boss loot, the boss.
 - **Farm target.** Pick one item (`/runs farm [item link]`) and show runs and drops for it, e.g. `Blueprint: Expert Campfire: 23 runs, 1 drop (4.3%)`.
 
@@ -47,9 +47,9 @@ The limit counts new instances, not entries. Re-entering the same instance after
 
 ### v1 rule
 
-Keep the set of dungeons entered since their last reset, by name. Then:
+Keep, per character (instances are per character), the set of dungeons entered since their last reset, by name, with when each was last seen. Then:
 
-- **Entering.** On `PLAYER_ENTERING_WORLD`, when `IsInInstance()` returns `"party"` and the dungeon's name (the 1st value of `GetInstanceInfo()`) isn't in the set, record an entry `{ at, instance = name, instanceID }` and add the name to the set. A name already in the set is a re-entry and doesn't count, even after visiting other dungeons in between.
+- **Entering.** On `PLAYER_ENTERING_WORLD`, when `IsInInstance()` returns `"party"` and the dungeon's name (the 1st value of `GetInstanceInfo()`) isn't in the set, record an entry `{ at, instance = name, instanceID }` and add the name to the set. A name already in the set is a re-entry and doesn't count, even after visiting other dungeons in between, unless it wasn't seen for an hour: the server has probably expired it without a reset message.
 - **Resets.** When `CHAT_MSG_SYSTEM` shows "<Dungeon> has been reset.", remove that name from the set. Match it through `INSTANCE_RESET_SUCCESS`, turned into a pattern with its magic characters escaped and `%s` captured, not a hard-coded string.
 
 The set is keyed by name because the reset message gives only the name. Being led into a fresh copy by someone else's reset, by joining a group, or after the server expires an empty instance, isn't caught by this. That's fine for v1; the limit message below flags it when it matters.
@@ -59,7 +59,7 @@ The set is keyed by name because the reset message gives only the name. Being le
 Forever allows 5 new instances per hour per account (see "Probe results"). So:
 
 - The limit is a constant, 5.
-- Entries older than an hour drop off. The next free slot is at the oldest recent entry plus 60 minutes.
+- Entries older than an hour drop off. At the limit, the next free slot is when the (n − 5 + 1)th oldest recent entry turns an hour old (the oldest, with exactly 5).
 - When `CHAT_MSG_SYSTEM` shows `TRANSFER_ABORT_TOO_MANY_INSTANCES`, print the time to the next free slot. If fewer than 5 recent entries were recorded, some were missed (see "v1 rule"), so the computed time may be wrong: say so, and with no recent entry at all print "next slot unknown" instead of a time.
 - Save account-wide (`SavedVariables`, not `SavedVariablesPerCharacter`), since the limit is per account.
 
