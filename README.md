@@ -2,11 +2,13 @@
 
 A WoW: Forever addon that tracks dungeon entries against the instance limit and what bosses drop. It's built for farming an item, for example Blueprint: Expert Campfire.
 
-Status: skeleton. The plan is in [DESIGN.md](DESIGN.md).
+Status: instance entries are tracked; drops and the farm target are next. The plan is in [DESIGN.md](DESIGN.md).
 
 ## Use
 
-- `/runs` shows instance entries in the last hour.
+- `/runs` shows new instances entered in the last hour against Forever's limit of 5, and when the next slot frees up: `4 of 5 this hour, next slot in 12:40`.
+- Entering a dungeon you haven't been in since its last reset prints the new count. Going back in without a reset doesn't count.
+- When the game refuses an entry ("You have entered too many instances recently."), it prints when the next slot frees up.
 
 ## Develop
 
