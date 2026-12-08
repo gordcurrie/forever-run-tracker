@@ -25,6 +25,20 @@ This comes from probing the client while building Forever Gear Check (github.com
 - **Saving.** SavedVariables are written only on `/reload` or logout. A right-click on the minimap button to `/reload` (as Forever Gear Check does) is a nice touch.
 - **Errors.** Error messages come through `UI_ERROR_MESSAGE` (`messageType, message`) and system chat through `CHAT_MSG_SYSTEM`.
 
+### Probe results
+
+From `addon/ForeverRunProbe`, run on 2026-12-07 (build 71309) in Krol'dok Stronghold, AoE farming solo with auto-loot:
+
+- **Instances.** Inside a dungeon, `GetInstanceInfo()` returns `name, "party", 0, "", 0, 0, false, instanceID, 0, nil, false`. The instanceID is the 8th value (3039 for Krol'dok Stronghold), and difficultyID is 0. Outside, `IsInInstance()` is `false, "none"` and the instanceID is 0. Creature GUIDs carry the same instanceID.
+- **Resets.** "Krol'dok Stronghold has been reset." arrives in `CHAT_MSG_SYSTEM`. The client string is `INSTANCE_RESET_SUCCESS` (`"%s has been reset."`).
+- **The limit.** 5 new instances an hour, as in Classic Era. The 6th entry, at 20:31, was refused with "You have entered too many instances recently." in `CHAT_MSG_SYSTEM` (not `UI_ERROR_MESSAGE`). The client string is `TRANSFER_ABORT_TOO_MANY_INSTANCES`. Entering the same instance again without a reset (20:10) didn't count toward the limit.
+- **Boss kills.** `ENCOUNTER_START` and `ENCOUNTER_END` fire for dungeon bosses: `3450, "Slavecrusher Grox", 1, 5, 1` (encounterID, name, difficultyID, groupSize, success).
+- **Boss loot.** `ENCOUNTER_LOOT_RECEIVED` fires with `encounterID, itemID, itemLink, quantity, playerName, className`.
+- **Loot events.** With auto-loot, `LOOT_READY` fires but `LOOT_OPENED` doesn't. Every item received shows in `CHAT_MSG_LOOT` as "You receive loot: [item]" or "You receive loot: [item]x2".
+- **Loot API.** The global loot functions exist: `GetNumLootItems`, `GetLootSlotLink`, `GetLootSlotInfo`, `GetLootSourceInfo`, `GetLootInfo`. `C_Loot` only has `GetLootRollDuration` and `IsLegacyLootModeEnabled`. `C_LootHistory` exists.
+- **Zone changes.** `SECURE_TRANSFER_CANCEL` and `INSTANCE_LOCK_STOP` fire on every zone change, so they don't signal the limit.
+- **Events.** A frame registered for an event both by name and through `RegisterAllEvents` receives it twice.
+
 ## Instance entries
 
 ### What counts
@@ -35,32 +49,31 @@ The limit counts new instances, not entries. Re-entering the same instance after
 
 Record an entry on `PLAYER_ENTERING_WORLD` when `IsInInstance()` returns `"party"` and the zone is either:
 
-- **a different dungeon** from your last entry (by `GetInstanceInfo()` instanceID), or
-- **the same dungeon after it was reset**, which `CHAT_MSG_SYSTEM` reports as "<Dungeon> has been reset."
+- **a different dungeon** from your last entry (by instanceID, the 8th value of `GetInstanceInfo()`), or
+- **the same dungeon after it was reset**, which `CHAT_MSG_SYSTEM` reports as "<Dungeon> has been reset." (matched through `INSTANCE_RESET_SUCCESS`, not a hard-coded string).
 
-Being led into a fresh copy by someone else's reset, or by joining a group, isn't caught by this. That's fine for v1; the error message below corrects the count when it matters.
+Being led into a fresh copy by someone else's reset, or by joining a group, isn't caught by this. That's fine for v1; the limit message below flags it when it matters.
 
 ### The limit
 
-Classic Era allows 5 new instances per hour per account; **Forever's number is unconfirmed**. So:
+Forever allows 5 new instances per hour per account (see "Probe results"). So:
 
-- Make the limit a setting (default 5).
-- Watch `UI_ERROR_MESSAGE` and `CHAT_MSG_SYSTEM` for the "too many instances" text.
-  - When it fires, record that the limit was hit at that count. That tells us Forever's real number.
-  - Capture the exact text the first time; it isn't known yet.
+- The limit is a constant, 5.
 - Entries older than an hour drop off. The next free slot is at the oldest recent entry plus 60 minutes.
+- When `CHAT_MSG_SYSTEM` shows `TRANSFER_ABORT_TOO_MANY_INSTANCES`, print the time to the next free slot. If fewer than 5 entries were recorded, some were missed (see "v1 rule"); note it so the count can be trusted less.
 - Save account-wide (`SavedVariables`, not `SavedVariablesPerCharacter`), since the limit is per account.
 
 ## Drops
 
-- **Loot.** On `LOOT_OPENED`, read every slot. `GetNumLootItems()` and `GetLootSlotLink(i)` work if this client has them; `C_Loot` if it doesn't, so probe first. Record `{ at, instance, boss, items = { itemID, ... } }`.
-- **Boss.** Tag the loot with the boss from `ENCOUNTER_END` (`encounterID, encounterName, difficultyID, groupSize, success`) when it fired within the last minute or so, otherwise from the loot source (`GetLootSourceInfo`, if present) or the target name.
-- **Counting each kill once.** The same corpse can be opened twice. Key kills by encounter and instance entry.
+Record what you receive, not what the loot window shows. Farming is solo with auto-loot, so what you receive is what dropped, and this avoids reading loot slots and de-duplicating re-opened corpses.
 
+- **Loot.** On `CHAT_MSG_LOOT`, take lines matching `LOOT_ITEM_SELF` or `LOOT_ITEM_SELF_MULTIPLE` ("You receive loot: ..."), not `LOOT_ITEM_PUSHED_SELF` (quest rewards, crafting). Record `{ at, instance, itemID, count, boss }`, with the itemID from the link.
+- **Boss.** `ENCOUNTER_LOOT_RECEIVED` names the encounter for boss loot. Tag the matching item (same itemID, within a few seconds) with the boss name from the last `ENCOUNTER_END`. Other loot is trash loot and has no boss.
+- **Groups.** In a group, items others loot or win aren't counted. Fine for v1, which is for solo farming.
 ## Farm target
 
 - `/runs farm <item link>` sets the target; `/runs farm` alone clears it.
-- A run is an instance entry (above). A drop is the target appearing in any recorded loot during that run.
+- A run is an instance entry (above). A drop is the target appearing in loot you received during that run.
 - Show it in `/runs` and in the button's tooltip.
 
 ## UI
@@ -86,11 +99,6 @@ Nothing runs on a timer that asks the server for data.
 - **Commands.** `make test lint` locally. CI runs both on pull requests (`.github/workflows/lua.yml`).
 - **In game.** `make addon` installs to `/Applications/World of Warcraft/_forever_/Interface/AddOns` (set `WOW_DIR` for another install); then `/reload`.
 
-## Open questions to settle in game
+## Open questions
 
-1. **The limit.** Forever's limit and its exact error text. Hit it once with the addon logging `UI_ERROR_MESSAGE` and `CHAT_MSG_SYSTEM`.
-2. **Loot API.** Which loot functions exist: `GetLootSlotLink` vs `C_Loot`, and `GetLootSourceInfo`.
-3. **Boss kills.** Whether `ENCOUNTER_END` fires for dungeon bosses on Forever.
-4. **Instance IDs.** `GetInstanceInfo()` return values on this client (which position the instanceID is in).
-
-A small probe, printing these to chat, is the quickest way to answer them before writing the real tracking.
+None. The in-game ones are answered in "Probe results"; `addon/ForeverRunProbe` can be removed once the tracking is built.
