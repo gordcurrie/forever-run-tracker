@@ -81,7 +81,7 @@ Record what you receive, not what the loot window shows. Farming is solo with au
 
 ## UI
 
-- **Start small.** The `/runs` command plus a minimap button (left-click prints `/runs`, right-click reloads, drag to move) with a tooltip carrying the same lines.
+- **Start small.** The `/runs` command plus a minimap button (campfire icon; left-click prints `/runs`, right-click reloads, drag to move) with a tooltip carrying the same lines. While shown, the tooltip redraws every second for the countdown (a local timer, no server calls). No hide toggle in v1.
 - **Button.** The button pattern (angle saved in the DB, `GetCursorPosition` drag maths) is in Forever Gear Check's `addon/ForeverGearCheck/ForeverGearCheck.lua` (`createMinimapButton`).
 - **Later.** A movable frame, if the tooltip isn't enough.
 

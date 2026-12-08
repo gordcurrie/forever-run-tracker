@@ -380,4 +380,63 @@ describe("ForeverRunTracker", function()
       assert.equal(before, #env.chat)
     end)
   end)
+
+  describe("minimap button", function()
+    local function button(env) return env.ForeverRunTrackerMinimapButton end
+
+    it("sits on the minimap edge at the saved angle", function()
+      local env = boot()
+      local p = button(env).point
+      -- 160 degrees, radius 140 / 2 + 10 = 80
+      assert.near(math.cos(math.rad(160)) * 80, p.x, 1e-9)
+      assert.near(math.sin(math.rad(160)) * 80, p.y, 1e-9)
+    end)
+
+    it("moves around the edge when dragged, and saves the angle", function()
+      local env = boot()
+      local b = button(env)
+      b.scripts.OnDragStart(b)
+      env.cursor = { 100, 180 } -- straight above the minimap's center (100, 100)
+      b.scripts.OnUpdate(b)
+      b.scripts.OnDragStop(b)
+      assert.near(90, env.ForeverRunTrackerDB.minimap.angle, 1e-9)
+      assert.near(80, b.point.y, 1e-9)
+      assert.is_nil(b.scripts.OnUpdate)
+    end)
+
+    it("shows the /runs lines in its tooltip, refreshed every second while hovered", function()
+      local env = boot()
+      local b, tip = button(env), env.GameTooltip
+      enter(env, "Krol'dok Stronghold")
+      b.scripts.OnEnter(b)
+      assert.same({
+        "Forever Run Tracker",
+        "1 of 5 this hour (4 free).",
+        "Last run: Krol'dok Stronghold, 0 items, 0 from bosses.",
+        "Left-click: print to chat. Right-click: /reload (saves data). Drag: move.",
+      }, tip.lines)
+      wow.fire(env, "CHAT_MSG_LOOT", SILK)
+      wow.tick(env)
+      assert.equal("Last run: Krol'dok Stronghold, 2 items, 0 from bosses.", tip.lines[3])
+      b.scripts.OnLeave(b)
+      wow.tick(env) -- the refresh stops once the tooltip is gone
+      assert.same({}, env.timers)
+    end)
+
+    it("prints /runs on left-click and reloads on right-click", function()
+      local env = boot()
+      local b = button(env)
+      b.scripts.OnClick(b, "LeftButton")
+      assert.equal("[Runs] 0 of 5 this hour (5 free).", lastChat(env))
+      assert.equal(0, env.reloads)
+      b.scripts.OnClick(b, "RightButton")
+      assert.equal(1, env.reloads)
+    end)
+  end)
+
+  it("stub client: an unmodelled frame method fails loudly", function()
+    local env = wow.new()
+    assert.has_error(function() env.CreateFrame("Frame"):SetAlpha(1) end,
+      "stub Frame has no method SetAlpha; add it to spec/wow.lua")
+  end)
 end)
