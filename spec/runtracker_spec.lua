@@ -666,8 +666,21 @@ describe("ForeverRunTracker", function()
       wow.fire(env, "CHAT_MSG_LOOT", SILK)
       assert.equal("2", column(f, 4)[2])
       assert.same({ "ForeverRunTrackerTable" }, env.UISpecialFrames)
+      env.SlashCmdList.FRT("farm " .. LINK)
+      assert.equal("Farming " .. LINK, f.title:GetText())
       env.SlashCmdList.FRT("TABLE")
       assert.is_false(f:IsShown())
+    end)
+
+    it("shows the weekday for the last week's runs and the date for older ones", function()
+      local env = tableEnv()
+      local formats = {}
+      env.date = function(fmt) formats[#formats + 1] = fmt return fmt end
+      runWith(env, SILK)
+      env.now = env.now + 7 * 86400
+      runWith(env, SILK)
+      open(env)
+      assert.same({ "%d %b", "%a %H:%M" }, formats)
     end)
 
     it("names items the client hasn't cached by ID", function()

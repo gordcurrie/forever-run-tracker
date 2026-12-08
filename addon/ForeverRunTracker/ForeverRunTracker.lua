@@ -351,7 +351,9 @@ local function tableContent()
     if got then drops = drops + 1 end
     for id, c in pairs(itemCounts(run)) do loot[id] = (loot[id] or 0) + c end
     if i > #runs - TABLE_ROWS then
-      rows[#rows + 1] = { i, date("%a %H:%M", run.at), run.instance, n, b, text, got and "yes" or "" }
+      -- The weekday for the last week, the date before that.
+      local when = date(time() - run.at < 6 * 86400 and "%a %H:%M" or "%d %b", run.at)
+      rows[#rows + 1] = { i, when, run.instance, n, b, text, got and "yes" or "" }
     end
   end
   if #runs > TABLE_ROWS then title = ("%s (latest %d of %d shown)"):format(title, TABLE_ROWS, #runs) end
@@ -375,7 +377,7 @@ local function drawTable()
     fs:SetText(table.concat(lines, "\n"))
   end
   tableFrame.loot:SetText(loot)
-  tableFrame:SetHeight(tableFrame.columns[1]:GetStringHeight() + 80)
+  tableFrame:SetHeight(tableFrame.columns[1]:GetStringHeight() + tableFrame.loot:GetStringHeight() + 70)
 end
 
 local function createTable()
@@ -398,12 +400,15 @@ local function createTable()
     fs:SetPoint("TOPLEFT", x, -36)
     fs:SetWidth(c[2])
     fs:SetJustifyH(c[3])
+    -- A cell that wrapped would push the rest of its column a line down, out of step with the others.
+    fs:SetWordWrap(false)
+    fs:SetNonSpaceWrap(false)
     f.columns[i] = fs
     x = x + c[2] + 8
   end
   f:SetWidth(x + 8)
   f.loot = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  f.loot:SetPoint("BOTTOMLEFT", 16, 14)
+  f.loot:SetPoint("TOPLEFT", f.columns[1], "BOTTOMLEFT", 0, -10) -- under the rows, however it wraps
   f.loot:SetWidth(x - 16)
   f.loot:SetJustifyH("LEFT")
   f:Hide()
@@ -424,7 +429,11 @@ SLASH_FRT1 = "/runs"
 SlashCmdList.FRT = function(msg)
   local cmd, arg = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
   cmd = cmd:lower()
-  if cmd == "farm" then return setFarm(arg) end
+  if cmd == "farm" then
+    setFarm(arg)
+    if tableFrame and tableFrame:IsShown() then drawTable() end
+    return
+  end
   if cmd == "table" then return toggleTable() end
   for _, line in ipairs(summary()) do out(line) end
 end

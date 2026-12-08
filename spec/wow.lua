@@ -15,7 +15,7 @@ local M = {}
 local NO_OPS = {
   "SetSize", "SetFrameStrata", "SetFrameLevel", "SetTexture", "ClearAllPoints", "SetHighlightTexture",
   "RegisterForClicks", "RegisterForDrag", "SetWidth", "SetHeight", "SetJustifyH", "SetClampedToScreen",
-  "SetMovable", "EnableMouse", "StartMoving", "StopMovingOrSizing",
+  "SetMovable", "EnableMouse", "StartMoving", "StopMovingOrSizing", "SetWordWrap", "SetNonSpaceWrap",
 }
 
 -- Generic frame/widget: records scripts, events, shown state, position and tooltip lines.
