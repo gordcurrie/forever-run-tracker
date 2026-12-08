@@ -14,14 +14,23 @@ local function db()
   ForeverRunTrackerDB = ForeverRunTrackerDB or {}
   local d = ForeverRunTrackerDB
   d.version = DB_VERSION
-  d.entries = d.entries or {} -- { at = time(), instance = name, instanceID = id }, oldest first
-  d.open = d.open or {} -- [name] = true for dungeons entered since their last reset
+  d.entries = d.entries or {} -- { at = time(), instance = name, instanceID = id }
+  -- Per character, since instances are: d.open[playerGUID][name] = when last seen inside, for
+  -- dungeons entered since their last reset.
+  d.open = d.open or {}
   return d
+end
+
+local function openFor(d)
+  local who = UnitGUID("player") or "?"
+  d.open[who] = d.open[who] or {}
+  return d.open[who]
 end
 
 -- Turns a client format string like "%s has been reset." into an anchored pattern that captures
 -- each %s, escaping the rest so '.' and friends match literally.
 local function patternFrom(fmt)
+  fmt = fmt:gsub("%%%d+%$s", "%%s") -- positional "%1$s", used by some locales
   local p = fmt:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"):gsub("%%%%s", "(.+)")
   return "^" .. p .. "$"
 end
@@ -29,38 +38,46 @@ end
 local RESET_PATTERN = patternFrom(INSTANCE_RESET_SUCCESS or "%s has been reset.")
 local LIMIT_TEXT = TRANSFER_ABORT_TOO_MANY_INSTANCES or "You have entered too many instances recently."
 
--- Entries in the last hour, and the time of the oldest of them (nil if none).
-local function recent(now)
-  local n, oldest = 0, nil
+-- Times of the entries in the last hour, oldest first.
+local function recentTimes(now)
+  local t = {}
   for _, e in ipairs(db().entries) do
-    if now - e.at < HOUR then
-      n = n + 1
-      oldest = oldest or e.at
-    end
+    if now - e.at < HOUR then t[#t + 1] = e.at end
   end
-  return n, oldest
+  table.sort(t) -- don't trust list order: the system clock can go backwards
+  return t
+end
+
+-- Seconds until a slot frees up, for t (recentTimes) at or over the limit: the entry that has to
+-- age out is the (n - LIMIT + 1)th oldest.
+local function untilFree(now, t)
+  return t[#t - LIMIT + 1] + HOUR - now
 end
 
 local function clock(seconds)
   return ("%d:%02d"):format(math.floor(seconds / 60), seconds % 60)
 end
 
--- "4 of 5 this hour, next slot in 12:40"
+-- "3 of 5 this hour (2 free)" or "5 of 5 this hour, next slot in 12:40"
 local function status(now)
-  local n, oldest = recent(now)
-  local s = ("%d of %d this hour"):format(n, LIMIT)
-  if oldest then s = s .. ", next slot in " .. clock(oldest + HOUR - now) end
-  return s
+  local t = recentTimes(now)
+  local s = ("%d of %d this hour"):format(#t, LIMIT)
+  if #t < LIMIT then return s .. (" (%d free)"):format(LIMIT - #t) end
+  return s .. ", next slot in " .. clock(untilFree(now, t))
 end
 
 local function onEnteringWorld()
   local _, kind = IsInInstance()
   if kind ~= "party" then return end
   local name, _, _, _, _, _, _, instanceID = GetInstanceInfo()
+  if not name then return end
+  local open, now = openFor(db()), time()
+  -- A re-entry doesn't count. An open dungeon not visited for an hour has probably been expired by
+  -- the server without a reset message, so it counts again.
+  local seen = open[name]
+  open[name] = now
+  if seen and now - seen < HOUR then return end
   local d = db()
-  if not name or d.open[name] then return end -- a re-entry doesn't count
-  d.open[name] = true
-  local now = time()
   d.entries[#d.entries + 1] = { at = now, instance = name, instanceID = instanceID }
   out(("New instance: %s. %s."):format(name, status(now)))
 end
@@ -68,17 +85,18 @@ end
 local function onSystemMessage(msg)
   local reset = msg:match(RESET_PATTERN)
   if reset then
-    db().open[reset] = nil
+    openFor(db())[reset] = nil
   elseif msg == LIMIT_TEXT then
     local now = time()
-    local n, oldest = recent(now)
-    if not oldest then
+    local t = recentTimes(now)
+    if #t == 0 then
       out("Instance limit reached; next slot unknown (no entries recorded in the last hour).")
-    elseif n < LIMIT then
+    elseif #t < LIMIT then
+      -- Entries were missed; the oldest recorded one is the best guess.
       out(("Instance limit reached; next slot in %s, but only %d of %d entries were recorded, so it may be off.")
-        :format(clock(oldest + HOUR - now), n, LIMIT))
+        :format(clock(t[1] + HOUR - now), #t, LIMIT))
     else
-      out(("Instance limit reached; next slot in %s."):format(clock(oldest + HOUR - now)))
+      out(("Instance limit reached; next slot in %s."):format(clock(untilFree(now, t))))
     end
   end
 end
@@ -103,4 +121,4 @@ events:SetScript("OnEvent", function(_, event, ...)
 end)
 
 -- Exposed for tests.
-ForeverRunTracker = { recent = recent, patternFrom = patternFrom }
+ForeverRunTracker = { patternFrom = patternFrom }

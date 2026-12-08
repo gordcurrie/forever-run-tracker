@@ -10,6 +10,8 @@ local function boot()
   local env = wow.new()
   env.INSTANCE_RESET_SUCCESS = "%s has been reset."
   env.TRANSFER_ABORT_TOO_MANY_INSTANCES = LIMIT_TEXT
+  env.UnitGUID = function() return env.playerGUID end
+  env.playerGUID = "Player-1-A"
   wow.load(env, ADDON, "ForeverRunTracker")
   wow.fire(env, "PLAYER_LOGIN")
   return env
@@ -41,7 +43,7 @@ describe("ForeverRunTracker", function()
       enter(env, "Krol'dok Stronghold", 3039)
       assert.same({ { at = env.now, instance = "Krol'dok Stronghold", instanceID = 3039 } },
         env.ForeverRunTrackerDB.entries)
-      assert.equal("[Runs] New instance: Krol'dok Stronghold. 1 of 5 this hour, next slot in 60:00.", lastChat(env))
+      assert.equal("[Runs] New instance: Krol'dok Stronghold. 1 of 5 this hour (4 free).", lastChat(env))
     end)
 
     it("doesn't count re-entering a dungeon that wasn't reset, even after another one", function()
@@ -62,6 +64,30 @@ describe("ForeverRunTracker", function()
       assert.equal(2, #env.ForeverRunTrackerDB.entries)
     end)
 
+    it("tracks open dungeons per character", function()
+      local env = boot()
+      enter(env, "Krol'dok Stronghold")
+      env.playerGUID = "Player-1-B" -- an alt gets its own instance
+      enter(env, "Krol'dok Stronghold")
+      wow.fire(env, "CHAT_MSG_SYSTEM", "Krol'dok Stronghold has been reset.")
+      env.playerGUID = "Player-1-A" -- the alt's reset doesn't reset A's instance
+      enter(env, "Krol'dok Stronghold")
+      assert.equal(2, #env.ForeverRunTrackerDB.entries)
+    end)
+
+    it("counts an open dungeon again after an hour without a visit", function()
+      local env = boot()
+      enter(env, "Krol'dok Stronghold")
+      env.now = env.now + 1800
+      enter(env, "Krol'dok Stronghold") -- a visit keeps it open
+      env.now = env.now + 3599
+      enter(env, "Krol'dok Stronghold")
+      assert.equal(1, #env.ForeverRunTrackerDB.entries)
+      env.now = env.now + 3600
+      enter(env, "Krol'dok Stronghold")
+      assert.equal(2, #env.ForeverRunTrackerDB.entries)
+    end)
+
     it("ignores the world, raids and other system messages", function()
       local env = boot()
       enter(env, nil)
@@ -73,21 +99,29 @@ describe("ForeverRunTracker", function()
   end)
 
   describe("/runs", function()
-    it("shows entries in the last hour and when the oldest frees its slot", function()
-      local env = boot()
-      env.ForeverRunTrackerDB.entries = {
-        { at = env.now - 4000, instance = "Stratholme" },
-        { at = env.now - 2840, instance = "Scholomance" },
-        { at = env.now - 1200, instance = "Stratholme" },
-      }
+    local function at(env, ...)
+      local entries = {}
+      for i, ago in ipairs({ ... }) do entries[i] = { at = env.now - ago, instance = "Stratholme" } end
+      env.ForeverRunTrackerDB.entries = entries
       env.SlashCmdList.FRT("")
-      assert.equal("[Runs] 2 of 5 this hour, next slot in 12:40.", lastChat(env))
+      return lastChat(env)
+    end
+
+    it("shows free slots below the limit", function()
+      local env = boot()
+      assert.equal("[Runs] 2 of 5 this hour (3 free).", at(env, 4000, 2840, 1200))
+      assert.equal("[Runs] 0 of 5 this hour (5 free).", at(env))
     end)
 
-    it("shows no next slot with no recent entries", function()
+    it("shows when the next slot frees up at the limit, whatever the list order", function()
       local env = boot()
-      env.SlashCmdList.FRT("")
-      assert.equal("[Runs] 0 of 5 this hour.", lastChat(env))
+      assert.equal("[Runs] 5 of 5 this hour, next slot in 12:40.", at(env, 600, 2840, 1200, 900, 300))
+    end)
+
+    it("over the limit, waits for enough entries to age out", function()
+      local env = boot()
+      -- 6 recorded: the slot frees when the 2nd oldest (2700 ago) ages out.
+      assert.equal("[Runs] 6 of 5 this hour, next slot in 15:00.", at(env, 3000, 2700, 2400, 2100, 1800, 1500))
     end)
   end)
 
@@ -126,5 +160,6 @@ describe("ForeverRunTracker", function()
     assert.equal("Krol'dok Stronghold", ("Krol'dok Stronghold has been reset."):match(p))
     assert.is_nil(("Krol'dok Stronghold has been reset!"):match(p))
     assert.is_nil(("Krol'dok Stronghold has been reset. Again."):match(p))
+    assert.equal("Stratholme", ("Stratholme has been reset."):match(env.ForeverRunTracker.patternFrom("%1$s has been reset.")))
   end)
 end)
