@@ -27,7 +27,7 @@ This comes from probing the client while building Forever Gear Check (github.com
 
 ### Probe results
 
-From `addon/ForeverRunProbe`, run on 2026-12-07 (build 71309) in Krol'dok Stronghold, AoE farming solo with auto-loot:
+From a temporary probe addon (added in #2, since removed; see its commit for the code), run on 2026-12-07 (build 71309) in Krol'dok Stronghold, AoE farming solo with auto-loot:
 
 - **Instances.** Inside a dungeon, `GetInstanceInfo()` returns `name, "party", 0, "", 0, 0, false, instanceID, 0, nil, false`. The instanceID is the 8th value (3039 for Krol'dok Stronghold). difficultyID is 0 here but 1 in `ENCOUNTER_END`, so don't key or join anything on difficulty. Outside, `IsInInstance()` is `false, "none"` and the instanceID is 0. Creature GUIDs carry the same instanceID.
 - **Resets.** "Krol'dok Stronghold has been reset." arrives in `CHAT_MSG_SYSTEM`. The client string is `INSTANCE_RESET_SUCCESS` (`"%s has been reset."`).
@@ -102,6 +102,6 @@ Nothing runs on a timer that asks the server for data.
 
 ## Open questions
 
-The in-game questions are answered in "Probe results"; `addon/ForeverRunProbe` can be removed once the tracking is built. One is left:
+The in-game questions are answered in "Probe results". One is left:
 
 1. **Daily cap.** Classic Era also caps instances at 30 a day. Unverified on Forever; if it exists, the limit message shows up with fewer than 5 recent entries.

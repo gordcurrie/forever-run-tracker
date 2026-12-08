@@ -8,10 +8,6 @@ Status: skeleton. The plan is in [DESIGN.md](DESIGN.md).
 
 - `/runs` shows instance entries in the last hour.
 
-### Probe (temporary)
-
-`addon/ForeverRunProbe` answers the open questions in DESIGN.md. It prints instance, loot and boss events to chat and saves them to `ForeverRunProbeDB`. `/frprobe` shows which loot API exists and the client's "too many instances" text; `/frprobe clear` empties the log. Run a dungeon, hit the instance limit once, then `/reload` so the log is written to `WTF/Account/<account>/SavedVariables/ForeverRunProbe.lua`.
-
 ## Develop
 
 ```sh
