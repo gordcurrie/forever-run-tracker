@@ -695,7 +695,16 @@ describe("ForeverRunTracker", function()
       assert.equal("", f.cells[5][3]:GetText())
     end)
 
-        it("names items the client hasn't cached by ID", function()
+    it("lines each row's cells up, with the top loot line under the last row", function()
+      local env = tableEnv()
+      for _ = 1, 2 do runWith(env, SILK) end
+      local f = open(env)
+      for c = 1, 7 do assert.equal(-36 - 2 * 14, f.cells[3][c].point.y) end -- header, run 1, run 2
+      assert.equal(f.cells[2][4].point.x, f.cells[4][4].point.x)
+      assert.equal(-36 - 4 * 14 - 10, f.loot.point.y) -- under header, 2 runs and totals
+    end)
+
+    it("names items the client hasn't cached by ID", function()
       local env = tableEnv()
       env.C_Item.GetItemInfo = function() return nil end
       runWith(env, SILK)

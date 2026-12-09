@@ -42,7 +42,11 @@ local function newWidget(env, kind, name)
     SetWordWrap = function(self, wrap) self.noWrap = not wrap end,
     GetText = function(self) return self.text end,
     GetStringHeight = function() return 0 end,
-    SetPoint = function(self, _, _, _, x, y) self.point = { x = x, y = y } end,
+    -- SetPoint(point, relativeTo, relativePoint, x, y), or SetPoint(point, x, y) relative to the parent.
+    SetPoint = function(self, _, a, b, x, y)
+      if type(a) == "number" then x, y = a, b end
+      self.point = { x = x, y = y }
+    end,
     GetWidth = function() return 140 end,
     GetCenter = function() return 100, 100 end,
     GetEffectiveScale = function() return 1 end,
