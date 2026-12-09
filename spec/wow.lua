@@ -93,6 +93,8 @@ function M.new()
   env.GetCursorPosition = function() return env.cursor[1], env.cursor[2] end
   env.mouseDown = true
   env.IsMouseButtonDown = function() return env.mouseDown end
+  env.shiftDown = false
+  env.IsShiftKeyDown = function() return env.shiftDown end
   env.reloads = 0
   env.ReloadUI = function() env.reloads = env.reloads + 1 end
   env.GetBuildInfo = function() return "1.60.1", "71139", "Dec 4 2026", 16001 end

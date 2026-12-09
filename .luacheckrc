@@ -18,7 +18,7 @@ read_globals = {
   "GetBuildInfo", "IsInInstance", "GetInstanceInfo",
   "INSTANCE_RESET_SUCCESS", "TRANSFER_ABORT_TOO_MANY_INSTANCES", "UnitGUID",
   "LOOT_ITEM_SELF", "UnitName", "GetMoney", "C_Item",
-  "Minimap", "GameTooltip", "GetCursorPosition", "ReloadUI", "IsMouseButtonDown",
+  "Minimap", "GameTooltip", "GetCursorPosition", "ReloadUI", "IsMouseButtonDown", "IsShiftKeyDown",
   "UIParent",
 }
 

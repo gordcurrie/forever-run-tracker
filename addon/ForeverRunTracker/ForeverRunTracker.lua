@@ -480,7 +480,7 @@ SlashCmdList.FRT = function(msg)
   for _, line in ipairs(summary()) do out(line) end
 end
 
--- Minimap button: left-click toggles the run table, right-click reloads (which writes the saved data to
+-- Minimap button: left-click toggles the run table, shift-left-click prints /runs to chat, right-click reloads (which writes the saved data to
 -- disk), drag moves it around the minimap edge. The pattern is Forever Gear Check's.
 
 local button
@@ -511,7 +511,7 @@ local function drawTooltip()
   GameTooltip:ClearLines()
   GameTooltip:AddLine("Forever Run Tracker")
   for _, line in ipairs(summary()) do GameTooltip:AddLine(line, 1, 1, 1) end
-  GameTooltip:AddLine("Left-click: run table. Right-click: /reload (saves data). Drag: move.", 0.6, 0.6, 0.6)
+  GameTooltip:AddLine("Left-click: run table. Shift-click: print to chat. Right-click: /reload (saves data). Drag: move.", 0.6, 0.6, 0.6)
   GameTooltip:Show()
 end
 
@@ -547,7 +547,13 @@ local function createButton()
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   b:RegisterForDrag("LeftButton")
   b:SetScript("OnClick", function(_, mouse)
-    if mouse == "RightButton" then ReloadUI() else toggleTable() end -- ReloadUI is allowed from a click
+    if mouse == "RightButton" then
+      ReloadUI()
+    elseif IsShiftKeyDown() then
+      SlashCmdList.FRT("")
+    else
+      toggleTable()
+    end -- ReloadUI is allowed from a click
   end)
   b:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", dragUpdate) end)
   b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
