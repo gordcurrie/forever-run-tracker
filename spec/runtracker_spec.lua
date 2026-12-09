@@ -524,7 +524,8 @@ describe("ForeverRunTracker", function()
         "Forever Run Tracker",
         "1 of 5 this hour (4 free).",
         "Last run: Krol'dok Stronghold, 0 items, 0 from bosses, worth 0c.",
-        "Left-click: run table. Shift-click: print to chat. Right-click: /reload (saves data). Drag: move.",
+        "Left-click: run table. Shift-click: print to chat.",
+        "Right-click: /reload (saves data). Drag: move.",
       }, tip.lines)
       wow.fire(env, "CHAT_MSG_LOOT", SILK)
       wow.tick(env)
