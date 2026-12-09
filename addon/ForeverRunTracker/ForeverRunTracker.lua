@@ -415,6 +415,18 @@ local function createTable()
   return f
 end
 
+-- Redraws an open table half a second after the first of a burst of changes (an AoE loot, items
+-- loading), so a burst costs one redraw.
+local drawPending = false
+local function requestDraw()
+  if drawPending or not (tableFrame and tableFrame:IsShown()) then return end
+  drawPending = true
+  C_Timer.After(0.5, function()
+    drawPending = false
+    if tableFrame:IsShown() then drawTable() end
+  end)
+end
+
 local function toggleTable()
   tableFrame = tableFrame or createTable()
   if tableFrame:IsShown() then
@@ -525,7 +537,7 @@ end
 local events = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "CHAT_MSG_SYSTEM", "CHAT_MSG_LOOT",
   "ENCOUNTER_START", "ENCOUNTER_END", "ENCOUNTER_LOOT_RECEIVED", "PLAYER_MONEY",
-  "PLAYER_LEAVING_WORLD", "MERCHANT_SHOW", "MERCHANT_CLOSED" }) do
+  "PLAYER_LEAVING_WORLD", "MERCHANT_SHOW", "MERCHANT_CLOSED", "GET_ITEM_INFO_RECEIVED" }) do
   pcall(events.RegisterEvent, events, e) -- an event this client lacks is skipped
 end
 events:SetScript("OnEvent", function(_, event, ...)
@@ -550,10 +562,10 @@ events:SetScript("OnEvent", function(_, event, ...)
   elseif event == "MERCHANT_SHOW" or event == "MERCHANT_CLOSED" then
     atMerchant = event == "MERCHANT_SHOW"
   end
-  -- Keep an open table current as runs and loot come in.
-  if tableFrame and tableFrame:IsShown() and (event == "PLAYER_ENTERING_WORLD" or event == "CHAT_MSG_LOOT"
-    or event == "ENCOUNTER_LOOT_RECEIVED" or event == "PLAYER_MONEY") then
-    drawTable()
+  -- Keep an open table current as runs and loot come in, and as item names and prices load.
+  if event == "PLAYER_ENTERING_WORLD" or event == "CHAT_MSG_LOOT" or event == "ENCOUNTER_LOOT_RECEIVED"
+    or event == "PLAYER_MONEY" or event == "GET_ITEM_INFO_RECEIVED" then
+    requestDraw()
   end
 end)
 
