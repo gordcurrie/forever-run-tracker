@@ -364,20 +364,48 @@ local function tableContent()
   return title, rows, topLoot(loot)
 end
 
--- Fills the window: each column is one multi-line font string, so rows line up without a grid.
-local function drawTable()
-  local title, rows, loot = tableContent()
-  tableFrame.title:SetText(title)
-  for c, fs in ipairs(tableFrame.columns) do
-    local lines = { YELLOW .. COLUMNS[c][1] .. "|r" }
-    for r, row in ipairs(rows) do
-      local cell = tostring(row[c])
-      lines[#lines + 1] = r == #rows and YELLOW .. cell .. "|r" or cell
-    end
-    fs:SetText(table.concat(lines, "\n"))
+local ROW_HEIGHT = 14
+local TOP = 36 -- below the title bar
+
+-- The font string for row r (1 is the header), column c. Made the first time a row is needed, then
+-- reused. One per cell, single-line: a cell too long for its column is cut short with "...", and
+-- can't push other rows out of line.
+local function cell(r, c)
+  local cells = tableFrame.cells
+  cells[r] = cells[r] or {}
+  local fs = cells[r][c]
+  if not fs then
+    fs = tableFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("TOPLEFT", tableFrame.x[c], -TOP - (r - 1) * ROW_HEIGHT)
+    fs:SetWidth(COLUMNS[c][2])
+    fs:SetJustifyH(COLUMNS[c][3])
+    fs:SetWordWrap(false)
+    cells[r][c] = fs
   end
-  tableFrame.loot:SetText(loot)
-  tableFrame:SetHeight(tableFrame.columns[1]:GetStringHeight() + tableFrame.loot:GetStringHeight() + 70)
+  return fs
+end
+
+-- Fills the window: the header, the rows (the last one the totals), then the top loot line.
+local function drawTable()
+  local f = tableFrame
+  local title, rows, loot = tableContent()
+  f.title:SetText(title)
+  for c in ipairs(COLUMNS) do
+    cell(1, c):SetText(YELLOW .. COLUMNS[c][1] .. "|r")
+    for r, row in ipairs(rows) do
+      local text = tostring(row[c])
+      cell(r + 1, c):SetText(r == #rows and YELLOW .. text .. "|r" or text)
+    end
+  end
+  for r = #rows + 2, #f.cells do -- rows left over from a longer list
+    for c in ipairs(COLUMNS) do f.cells[r][c]:SetText("") end
+  end
+  f.rowCount = #rows + 1
+  local bottom = TOP + f.rowCount * ROW_HEIGHT + 10
+  f.loot:ClearAllPoints()
+  f.loot:SetPoint("TOPLEFT", 16, -bottom)
+  f.loot:SetText(loot)
+  f:SetHeight(bottom + f.loot:GetStringHeight() + 16)
 end
 
 local function createTable()
@@ -393,22 +421,14 @@ local function createTable()
   UISpecialFrames[#UISpecialFrames + 1] = "ForeverRunTrackerTable" -- Escape closes it
   f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   f.title:SetPoint("TOP", 0, -5)
-  f.columns = {}
+  f.cells, f.x = {}, {}
   local x = 16
   for i, c in ipairs(COLUMNS) do
-    local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    fs:SetPoint("TOPLEFT", x, -36)
-    fs:SetWidth(c[2])
-    fs:SetJustifyH(c[3])
-    -- A cell that wrapped would push the rest of its column a line down, out of step with the others.
-    fs:SetWordWrap(false)
-    fs:SetNonSpaceWrap(false)
-    f.columns[i] = fs
+    f.x[i] = x
     x = x + c[2] + 8
   end
   f:SetWidth(x + 8)
   f.loot = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  f.loot:SetPoint("TOPLEFT", f.columns[1], "BOTTOMLEFT", 0, -10) -- under the rows, however it wraps
   f.loot:SetWidth(x - 16)
   f.loot:SetJustifyH("LEFT")
   f:Hide()
