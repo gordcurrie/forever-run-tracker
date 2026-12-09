@@ -80,6 +80,10 @@ Record what you receive, not what the loot window shows. Farming is solo with au
 - Show it in `/runs` and in the button's tooltip: `[Blueprint: Expert Campfire]: 23 runs, 1 drop (4.3%)`.
 - When the target drops, print one line: `[item] dropped! [item]: 23 runs, 1 drop (4.3%).`, once per run.
 
+## Saved data
+
+Every run is kept; `entries` is never trimmed. The run table, the farm target's runs and drop rate, and top loot all read the full history, and `open` points at runs by their index in `entries`, so removing runs would also mean renumbering those. A run with its loot is about 300 bytes saved (19 runs came to 6.8 KB), so 10,000 runs is about 3 MB, which loads fine. Drawing the table walks every farm run, but at most twice a second and only while it's open. If the file ever gets too big, the way out is to keep a per-dungeon summary of old runs and drop their loot, not to delete runs.
+
 ## UI
 
 - **Start small.** The `/runs` command plus a minimap button (campfire icon; left-click opens the run table, right-click reloads, drag to move) with a tooltip carrying the same lines. While shown, the tooltip redraws every second for the countdown (a local timer, no server calls). No hide toggle in v1.
