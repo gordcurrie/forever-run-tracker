@@ -602,11 +602,11 @@ describe("ForeverRunTracker", function()
       return env.ForeverRunTrackerTable
     end
 
-    -- Column c's lines, header first, without color codes.
+    -- Column c's cells, header first, without color codes.
     local function column(f, c)
       local lines = {}
-      for line in (f.columns[c]:GetText() .. "\n"):gmatch("(.-)\n") do
-        lines[#lines + 1] = line:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+      for r = 1, f.rowCount do
+        lines[r] = f.cells[r][c]:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
       end
       return lines
     end
@@ -715,12 +715,41 @@ describe("ForeverRunTracker", function()
       assert.equal("Top loot: Silk Cloth x2", f.loot:GetText())
     end)
 
+    it("blanks rows left over from a longer list", function()
+      local env = tableEnv()
+      env.SlashCmdList.FRT("farm " .. LINK)
+      for _ = 1, 3 do runWith(env, SILK) end
+      local f = open(env)
+      enter(env, nil)
+      env.SlashCmdList.FRT("farm " .. LINK) -- a new target, with no runs yet
+      assert.equal(2, f.rowCount) -- header and totals
+      assert.equal("", f.cells[3][3]:GetText())
+      assert.equal("", f.cells[5][3]:GetText())
+    end)
+
+    it("lines each row's cells up, with the top loot line under the last row", function()
+      local env = tableEnv()
+      for _ = 1, 2 do runWith(env, SILK) end
+      local f = open(env)
+      for c = 1, 7 do assert.equal(-36 - 2 * 14, f.cells[3][c].point.y) end -- header, run 1, run 2
+      assert.equal(f.cells[2][4].point.x, f.cells[4][4].point.x)
+      assert.equal(-36 - 4 * 14 - 10, f.loot.point.y) -- under header, 2 runs and totals
+    end)
+
     it("names items the client hasn't cached by ID", function()
       local env = tableEnv()
       env.C_Item.GetItemInfo = function() return nil end
       runWith(env, SILK)
       assert.equal("Top loot: item 4306 x2", open(env).loot:GetText())
     end)
+  end)
+
+  it("stub client: a no-wrap font string refuses more than one line, as the client shows only the first", function()
+    local env = wow.new()
+    local fs = env.CreateFrame("Frame"):CreateFontString()
+    fs:SetWordWrap(false)
+    assert.has_error(function() fs:SetText("a\nb") end,
+      "single-line FontString given more lines; the client shows only the first")
   end)
 
   it("stub client: an unmodelled frame method fails loudly", function()

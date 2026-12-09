@@ -15,7 +15,7 @@ local M = {}
 local NO_OPS = {
   "SetSize", "SetFrameStrata", "SetFrameLevel", "SetTexture", "ClearAllPoints", "SetHighlightTexture",
   "RegisterForClicks", "RegisterForDrag", "SetWidth", "SetHeight", "SetJustifyH", "SetClampedToScreen",
-  "SetMovable", "EnableMouse", "StartMoving", "StopMovingOrSizing", "SetWordWrap", "SetNonSpaceWrap",
+  "SetMovable", "EnableMouse", "StartMoving", "StopMovingOrSizing",
 }
 
 -- Generic frame/widget: records scripts, events, shown state, position and tooltip lines.
@@ -33,10 +33,20 @@ local function newWidget(env, kind, name)
     IsShown = function(self) return self.shown end,
     CreateTexture = function() return newWidget(env, "Texture") end,
     CreateFontString = function() return newWidget(env, "FontString") end,
-    SetText = function(self, text) self.text = text end,
+    SetText = function(self, text)
+      if self.noWrap and tostring(text):find("\n") then
+        error("single-line FontString given more lines; the client shows only the first", 2)
+      end
+      self.text = text
+    end,
+    SetWordWrap = function(self, wrap) self.noWrap = not wrap end,
     GetText = function(self) return self.text end,
     GetStringHeight = function() return 0 end,
-    SetPoint = function(self, _, _, _, x, y) self.point = { x = x, y = y } end,
+    -- SetPoint(point, relativeTo, relativePoint, x, y), or SetPoint(point, x, y) relative to the parent.
+    SetPoint = function(self, _, a, b, x, y)
+      if type(a) == "number" then x, y = a, b end
+      self.point = { x = x, y = y }
+    end,
     GetWidth = function() return 140 end,
     GetCenter = function() return 100, 100 end,
     GetEffectiveScale = function() return 1 end,
