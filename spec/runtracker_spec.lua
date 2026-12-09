@@ -664,6 +664,7 @@ describe("ForeverRunTracker", function()
       local f = open(env)
       assert.equal("0", column(f, 4)[2])
       wow.fire(env, "CHAT_MSG_LOOT", SILK)
+      wow.runTimers(env)
       assert.equal("2", column(f, 4)[2])
       assert.same({ "ForeverRunTrackerTable" }, env.UISpecialFrames)
       env.SlashCmdList.FRT("farm " .. LINK)
@@ -681,6 +682,37 @@ describe("ForeverRunTracker", function()
       runWith(env, SILK)
       open(env)
       assert.same({ "%d %b", "%a %H:%M" }, formats)
+    end)
+
+    it("redraws once for a burst of loot", function()
+      local env = tableEnv()
+      enter(env, "Krol'dok Stronghold")
+      local f = open(env)
+      for _ = 1, 5 do wow.fire(env, "CHAT_MSG_LOOT", SILK) end
+      assert.equal(1, #env.timers)
+      assert.equal("0", column(f, 4)[2])
+      wow.runTimers(env)
+      assert.equal("10", column(f, 4)[2])
+    end)
+
+    it("doesn't redraw while closed", function()
+      local env = tableEnv()
+      enter(env, "Krol'dok Stronghold")
+      wow.fire(env, "CHAT_MSG_LOOT", SILK)
+      assert.same({}, env.timers)
+    end)
+
+    it("names an item once the client loads it", function()
+      local env = tableEnv()
+      local getInfo = env.C_Item.GetItemInfo
+      env.C_Item.GetItemInfo = function() return nil end
+      runWith(env, SILK)
+      local f = open(env)
+      assert.equal("Top loot: item 4306 x2", f.loot:GetText())
+      env.C_Item.GetItemInfo = getInfo
+      wow.fire(env, "GET_ITEM_INFO_RECEIVED", 4306, true)
+      wow.runTimers(env)
+      assert.equal("Top loot: Silk Cloth x2", f.loot:GetText())
     end)
 
     it("blanks rows left over from a longer list", function()
@@ -702,6 +734,16 @@ describe("ForeverRunTracker", function()
       for c = 1, 7 do assert.equal(-36 - 2 * 14, f.cells[3][c].point.y) end -- header, run 1, run 2
       assert.equal(f.cells[2][4].point.x, f.cells[4][4].point.x)
       assert.equal(-36 - 4 * 14 - 10, f.loot.point.y) -- under header, 2 runs and totals
+    end)
+
+    it("doesn't redraw for other items loading, or for an item that failed to load", function()
+      local env = tableEnv()
+      env.C_Item.GetItemInfo = function() return nil end
+      runWith(env, SILK)
+      open(env)
+      wow.fire(env, "GET_ITEM_INFO_RECEIVED", 2589, true) -- not in the table
+      wow.fire(env, "GET_ITEM_INFO_RECEIVED", 4306, false)
+      assert.same({}, env.timers)
     end)
 
     it("names items the client hasn't cached by ID", function()
