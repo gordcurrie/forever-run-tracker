@@ -227,11 +227,18 @@ end
 
 -- Vendor value of a run's loot, in copper, worked out when shown, and whether it's complete. An item
 -- the client hasn't cached yet counts 0 this time; asking for it loads it for next time.
+-- Items looked up that the client hadn't loaded yet; the table redraws when one of them loads.
+local unloaded = {}
+
 local function vendorValue(run)
   local total, complete = 0, true
   for id, n in pairs(itemCounts(run)) do
     local ok, price = pcall(function() return select(11, C_Item.GetItemInfo(id)) end)
-    if ok and tonumber(price) then total = total + price * n else complete = false end
+    if ok and tonumber(price) then
+      total = total + price * n
+    else
+      complete, unloaded[id] = false, true
+    end
   end
   return total, complete
 end
@@ -239,7 +246,9 @@ end
 -- An item's name, or "item 4306" while the client hasn't cached it.
 local function itemName(id)
   local ok, name = pcall(function() return (C_Item.GetItemInfo(id)) end)
-  return ok and name or ("item " .. id)
+  if ok and name then return name end
+  unloaded[id] = true
+  return "item " .. id
 end
 
 -- "3g 12s 40c", leaving out leading zero units.
@@ -388,6 +397,7 @@ end
 -- Fills the window: the header, the rows (the last one the totals), then the top loot line.
 local function drawTable()
   local f = tableFrame
+  unloaded = {}
   local title, rows, loot = tableContent()
   f.title:SetText(title)
   for c in ipairs(COLUMNS) do
@@ -584,8 +594,13 @@ events:SetScript("OnEvent", function(_, event, ...)
   end
   -- Keep an open table current as runs and loot come in, and as item names and prices load.
   if event == "PLAYER_ENTERING_WORLD" or event == "CHAT_MSG_LOOT" or event == "ENCOUNTER_LOOT_RECEIVED"
-    or event == "PLAYER_MONEY" or event == "GET_ITEM_INFO_RECEIVED" then
+    or event == "PLAYER_MONEY" then
     requestDraw()
+  elseif event == "GET_ITEM_INFO_RECEIVED" then
+    -- Only an item the table is waiting on, and only once it has loaded: items load all the time
+    -- (bags, the auction house), and one that never loads fails again on every lookup.
+    local id, success = ...
+    if success and unloaded[id] then requestDraw() end
   end
 end)
 

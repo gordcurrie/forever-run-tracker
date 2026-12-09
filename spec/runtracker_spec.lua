@@ -736,6 +736,16 @@ describe("ForeverRunTracker", function()
       assert.equal(-36 - 4 * 14 - 10, f.loot.point.y) -- under header, 2 runs and totals
     end)
 
+    it("doesn't redraw for other items loading, or for an item that failed to load", function()
+      local env = tableEnv()
+      env.C_Item.GetItemInfo = function() return nil end
+      runWith(env, SILK)
+      open(env)
+      wow.fire(env, "GET_ITEM_INFO_RECEIVED", 2589, true) -- not in the table
+      wow.fire(env, "GET_ITEM_INFO_RECEIVED", 4306, false)
+      assert.same({}, env.timers)
+    end)
+
     it("names items the client hasn't cached by ID", function()
       local env = tableEnv()
       env.C_Item.GetItemInfo = function() return nil end
