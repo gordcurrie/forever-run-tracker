@@ -27,12 +27,18 @@ local function db()
   d.encounters = d.encounters or {} -- [encounterID] = name, kept so a /reload doesn't lose them
   if type(d.minimap) ~= "table" then d.minimap = {} end
   d.minimap.angle = tonumber(d.minimap.angle) or 160 -- the button's position on the minimap edge, in degrees
-  -- d.farm = { itemID = id, link = item link, id = farm id } while farming an item, else nil.
-  -- Runs made or continued while farming are marked with entry.farm = d.farm.id.
-  -- d.farmIDs[itemID] = farm id: farming an item again picks its runs back up, so stopping and
-  -- starting doesn't split them.
-  if type(d.farmIDs) ~= "table" then d.farmIDs = {} end
-  if d.farm and not d.farmIDs[d.farm.itemID] then d.farmIDs[d.farm.itemID] = d.farm.id end -- farmed before this
+  -- d.farm = { itemID = id, link = item link } while farming an item, else nil. Runs made or
+  -- continued while farming are marked with entry.farm = itemID, so farming an item again later
+  -- picks its runs back up.
+  if type(d.farm) ~= "table" or not tonumber(d.farm.itemID) then d.farm = nil end
+  if d.farm and d.farm.id then
+    -- Saved before runs were marked by item: they carried the time the target was set. Only the
+    -- current target's time is known, so only its runs can be moved over.
+    for _, e in ipairs(d.entries) do
+      if e.farm == d.farm.id then e.farm = d.farm.itemID end
+    end
+    d.farm.id = nil
+  end
   return d
 end
 
@@ -109,7 +115,7 @@ local function onEnteringWorld()
     open[name] = { seen = now, run = #d.entries }
     out(("New instance: %s. %s."):format(name, status(now)))
   end
-  if d.farm then current.farm = d.farm.id end
+  if d.farm and not current.farm then current.farm = d.farm.itemID end -- a run counts for one target
   lastMoney = GetMoney and GetMoney()
 end
 
@@ -153,7 +159,7 @@ end
 local function farmStats(farm)
   local runs, drops = 0, 0
   for _, e in ipairs(db().entries) do
-    if e.farm == farm.id then
+    if e.farm == farm.itemID then
       runs = runs + 1
       if hasItem(e, farm.itemID) then drops = drops + 1 end
     end
@@ -174,7 +180,7 @@ end
 -- up in the run, whichever event brings it.
 local function recordLoot(id, add)
   local farm = db().farm
-  local isNew = farm and id == farm.itemID and current.farm == farm.id and not hasItem(current, id)
+  local isNew = farm and id == farm.itemID and current.farm == farm.itemID and not hasItem(current, id)
   add(current)
   if isNew then out(("%s dropped! %s."):format(farm.link, farmLine(farm))) end
 end
@@ -300,9 +306,9 @@ local function setFarm(arg)
     out("Usage: /runs farm [item link] (shift-click the item), or /runs farm to stop.")
     return
   end
-  d.farmIDs[id] = d.farmIDs[id] or time()
-  d.farm = { itemID = id, link = link, id = d.farmIDs[id] }
-  if current then current.farm = d.farm.id end -- set inside a dungeon, the run you're in counts
+  d.farm = { itemID = id, link = link }
+  -- Set inside a dungeon, the run you're in counts, unless it already counts for another target.
+  if current and not current.farm then current.farm = id end
   out(("Farming %s. %s."):format(link, farmLine(d.farm)))
 end
 
@@ -334,7 +340,7 @@ local function tableRuns()
   local runs = {}
   if d.farm then
     for _, e in ipairs(d.entries) do
-      if e.farm == d.farm.id then runs[#runs + 1] = e end
+      if e.farm == d.farm.itemID then runs[#runs + 1] = e end
     end
     return runs, "Farming " .. d.farm.link
   end

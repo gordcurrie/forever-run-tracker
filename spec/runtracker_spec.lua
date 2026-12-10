@@ -293,7 +293,7 @@ describe("ForeverRunTracker", function()
     it("sets, shows and clears the target", function()
       local env = boot()
       assert.equal("[Runs] Farming " .. SHOWN .. ". " .. SHOWN .. ": 0 runs, 0 drops.", farm(env, LINK))
-      assert.same({ itemID = 274995, link = LINK, id = env.now }, env.ForeverRunTrackerDB.farm)
+      assert.same({ itemID = 274995, link = LINK }, env.ForeverRunTrackerDB.farm)
       assert.equal("[Runs] Not farming anything.", farm(env))
       assert.is_nil(env.ForeverRunTrackerDB.farm)
     end)
@@ -316,12 +316,32 @@ describe("ForeverRunTracker", function()
       assert.equal("[Runs] " .. SHOWN .. ": 2 runs, 1 drop (50.0%).", lastChat(env))
     end)
 
-    it("remembers the target farmed before this version as that item's runs", function()
+    it("moves the runs of a target saved before runs were marked by item over to that item", function()
       local env = boot(function(e)
-        e.ForeverRunTrackerDB = { farm = { itemID = 274995, link = LINK, id = 123 }, entries = { { at = 1, instance = "x", farm = 123 } } }
+        e.ForeverRunTrackerDB = { farm = { itemID = 274995, link = LINK, id = 123 }, entries = {
+          { at = 1, instance = "x", farm = 123 }, { at = 2, instance = "x", farm = 99 } } }
       end)
+      local d = env.ForeverRunTrackerDB
+      assert.same({ itemID = 274995, link = LINK }, d.farm)
+      assert.same({ 274995, 99 }, { d.entries[1].farm, d.entries[2].farm }) -- 99: an older target, unknown
       farm(env)
       assert.equal("[Runs] Farming " .. SHOWN .. ". " .. SHOWN .. ": 1 run, 0 drops (0.0%).", farm(env, LINK))
+    end)
+
+    it("keeps a run on its first target when the target changes during it", function()
+      local env = boot()
+      farm(env, LINK)
+      enter(env, "Krol'dok Stronghold")
+      farm(env, "|cnIQ1:|Hitem:4306::::::::60:1486:::::::::|h[Silk Cloth]|h|r")
+      enter(env, nil)
+      enter(env, "Krol'dok Stronghold") -- continues the run
+      assert.equal(274995, env.ForeverRunTrackerDB.entries[1].farm)
+      assert.equal("[Runs] Farming " .. SHOWN .. ". " .. SHOWN .. ": 1 run, 0 drops (0.0%).", farm(env, LINK))
+    end)
+
+    it("drops a saved target without an item", function()
+      local env = boot(function(e) e.ForeverRunTrackerDB = { farm = { link = LINK, id = 5 } } end)
+      assert.is_nil(env.ForeverRunTrackerDB.farm)
     end)
 
     it("explains usage without an item link", function()
