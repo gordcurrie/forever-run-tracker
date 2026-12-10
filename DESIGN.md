@@ -75,7 +75,7 @@ Record what you receive, not what the loot window shows. Farming is solo with au
 
 ## Farm target
 
-- `/runs farm <item link>` sets the target (itemID and link); `/runs farm` alone clears it. Saved account-wide. Runs made while farming are marked with the item's ID, so farming an item again picks its runs back up instead of starting from 0. A run counts for one target: the first one it was marked with stays. Runs saved before this were marked with the time their target was set; on load, the current target's runs move over to its item, and runs of earlier targets stay unreachable, since which item they were for was never saved.
+- `/runs farm <item link>` sets the target (itemID and link); `/runs farm` alone clears it. Saved account-wide. Runs made while farming are marked with the item's ID, so farming an item again picks its runs back up instead of starting from 0. A run counts for one target: the first one it was marked with stays. Runs saved before this were marked with the time their target was set instead, and don't count for any item.
 - A run counts when it's made or continued (re-entered) while farming, in any dungeon, or is the run you're in when you set the target: it's marked with the target's id. Marking avoids comparing times, which goes wrong for runs continued across the moment the target was set, and when the clock moves. A drop is a counted run whose loot or boss loot includes the target.
 - Show it in `/runs` and in the button's tooltip: `[Blueprint: Expert Campfire]: 23 runs, 1 drop (4.3%)`.
 - When the target drops, print one line: `[item] dropped! [item]: 23 runs, 1 drop (4.3%).`, once per run.

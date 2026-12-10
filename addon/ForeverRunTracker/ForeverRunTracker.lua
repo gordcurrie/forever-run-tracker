@@ -31,14 +31,6 @@ local function db()
   -- continued while farming are marked with entry.farm = itemID, so farming an item again later
   -- picks its runs back up.
   if type(d.farm) ~= "table" or not tonumber(d.farm.itemID) then d.farm = nil end
-  if d.farm and d.farm.id then
-    -- Saved before runs were marked by item: they carried the time the target was set. Only the
-    -- current target's time is known, so only its runs can be moved over.
-    for _, e in ipairs(d.entries) do
-      if e.farm == d.farm.id then e.farm = d.farm.itemID end
-    end
-    d.farm.id = nil
-  end
   return d
 end
 

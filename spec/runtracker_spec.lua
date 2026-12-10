@@ -316,18 +316,6 @@ describe("ForeverRunTracker", function()
       assert.equal("[Runs] " .. SHOWN .. ": 2 runs, 1 drop (50.0%).", lastChat(env))
     end)
 
-    it("moves the runs of a target saved before runs were marked by item over to that item", function()
-      local env = boot(function(e)
-        e.ForeverRunTrackerDB = { farm = { itemID = 274995, link = LINK, id = 123 }, entries = {
-          { at = 1, instance = "x", farm = 123 }, { at = 2, instance = "x", farm = 99 } } }
-      end)
-      local d = env.ForeverRunTrackerDB
-      assert.same({ itemID = 274995, link = LINK }, d.farm)
-      assert.same({ 274995, 99 }, { d.entries[1].farm, d.entries[2].farm }) -- 99: an older target, unknown
-      farm(env)
-      assert.equal("[Runs] Farming " .. SHOWN .. ". " .. SHOWN .. ": 1 run, 0 drops (0.0%).", farm(env, LINK))
-    end)
-
     it("keeps a run on its first target when the target changes during it", function()
       local env = boot()
       farm(env, LINK)
