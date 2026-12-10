@@ -524,7 +524,8 @@ describe("ForeverRunTracker", function()
         "Forever Run Tracker",
         "1 of 5 this hour (4 free).",
         "Last run: Krol'dok Stronghold, 0 items, 0 from bosses, worth 0c.",
-        "Left-click: run table. Right-click: /reload (saves data). Drag: move.",
+        "Left-click: run table. Shift-click: print to chat.",
+        "Right-click: /reload (saves data). Drag: move.",
       }, tip.lines)
       wow.fire(env, "CHAT_MSG_LOOT", SILK)
       wow.tick(env)
@@ -562,12 +563,16 @@ describe("ForeverRunTracker", function()
       assert.equal(1, #env.timers)
     end)
 
-    it("toggles the run table on left-click and reloads on right-click", function()
+    it("toggles the run table on left-click, prints on shift-click and reloads on right-click", function()
       local env = boot()
       local b = button(env)
       b.scripts.OnClick(b, "LeftButton")
       assert.is_true(env.ForeverRunTrackerTable:IsShown())
       b.scripts.OnClick(b, "LeftButton")
+      assert.is_false(env.ForeverRunTrackerTable:IsShown())
+      env.shiftDown = true
+      b.scripts.OnClick(b, "LeftButton")
+      assert.equal("[Runs] 0 of 5 this hour (5 free).", lastChat(env))
       assert.is_false(env.ForeverRunTrackerTable:IsShown())
       assert.equal(0, env.reloads)
       b.scripts.OnClick(b, "RightButton")
