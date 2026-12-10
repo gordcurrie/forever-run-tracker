@@ -19,7 +19,7 @@ local function db()
   d.version = DB_VERSION
   -- Each entry is a run: { at = time(), instance = name, instanceID = id,
   --   loot = { [itemID] = count }, bosses = { [boss name] = { [itemID] = count } },
-  --   coin = copper gained inside }
+  --   coin = copper gained inside, left = time() last zoned out of it }
   d.entries = d.entries or {}
   -- Per character, since instances are: d.open[playerGUID][name] = { seen = time last seen inside,
   -- run = index of its entry }, for dungeons entered since their last reset.
@@ -275,13 +275,22 @@ local function runStats(run)
   return items, fromBosses, money(gold) .. (complete and "" or "+"), gold, complete
 end
 
--- "Last run: Krol'dok Stronghold, 34 items, 1 from bosses, worth 3g 12s 40c."
+-- Seconds spent inside a run, from entering until last zoning out (until now while inside), or nil
+-- for a run saved before this was recorded.
+local function duration(run)
+  local stop = run == current and time() or run.left
+  return stop and math.max(0, stop - run.at)
+end
+
+-- "Last run: Krol'dok Stronghold, 8:12, 34 items, 1 from bosses, worth 3g 12s 40c."
 local function lastRun()
   local entries = db().entries
   local run = entries[#entries]
   if not run then return end
   local items, fromBosses, gold = runStats(run)
-  return ("Last run: %s, %d items, %d from bosses, worth %s."):format(run.instance, items, fromBosses, gold)
+  local took = duration(run)
+  return ("Last run: %s, %s%d items, %d from bosses, worth %s."):format(run.instance,
+    took and clock(took) .. ", " or "", items, fromBosses, gold)
 end
 
 local function setFarm(arg)
@@ -319,7 +328,8 @@ end
 local TABLE_ROWS = 15 -- rows shown, the latest; the totals and top loot cover every run listed
 local LAST_RUNS = 10 -- runs listed when not farming
 local COLUMNS = { -- header, width, alignment
-  { "#", 24, "RIGHT" }, { "Time", 64, "LEFT" }, { "Dungeon", 170, "LEFT" }, { "Items", 40, "RIGHT" },
+  { "#", 24, "RIGHT" }, { "Time", 64, "LEFT" }, { "Dungeon", 170, "LEFT" }, { "Duration", 52, "RIGHT" },
+  { "Items", 40, "RIGHT" },
   { "Boss loot", 56, "RIGHT" }, { "Gold", 90, "RIGHT" }, { "Target", 70, "RIGHT" },
 }
 local YELLOW = "|cffffd100"
@@ -356,24 +366,35 @@ local function tableContent()
   local farm = db().farm
   local rows, loot = {}, {}
   local items, fromBosses, gold, complete, drops = 0, 0, 0, true, 0
+  -- For gold per hour: only runs with a duration.
+  local timed, timedGold, timedComplete = 0, 0, true
   for i, run in ipairs(runs) do
     local n, b, text, copper, ok = runStats(run)
     items, fromBosses, gold, complete = items + n, fromBosses + b, gold + copper, complete and ok
+    local took = duration(run)
+    if took then
+      timed, timedGold, timedComplete = timed + took, timedGold + copper, timedComplete and ok
+    end
     local got = farm and hasItem(run, farm.itemID)
     if got then drops = drops + 1 end
     for id, c in pairs(itemCounts(run)) do loot[id] = (loot[id] or 0) + c end
     if i > #runs - TABLE_ROWS then
       -- The weekday for the last week, the date before that.
       local when = date(time() - run.at < 6 * 86400 and "%a %H:%M" or "%d %b", run.at)
-      rows[#rows + 1] = { i, when, run.instance, n, b, text, got and "yes" or "" }
+      rows[#rows + 1] = { i, when, run.instance, took and clock(took) or "", n, b, text, got and "yes" or "" }
     end
   end
   if #runs > TABLE_ROWS then title = ("%s (latest %d of %d shown)"):format(title, TABLE_ROWS, #runs) end
   local target = ""
   if farm and #runs > 0 then target = ("%d (%.1f%%)"):format(drops, 100 * drops / #runs) end
-  rows[#rows + 1] = { "", "", ("Total, %d run%s"):format(#runs, #runs == 1 and "" or "s"), items, fromBosses,
-    money(gold) .. (complete and "" or "+"), target }
-  return title, rows, topLoot(loot)
+  rows[#rows + 1] = { "", "", ("Total, %d run%s"):format(#runs, #runs == 1 and "" or "s"), clock(timed), items,
+    fromBosses, money(gold) .. (complete and "" or "+"), target }
+  local notes = topLoot(loot)
+  if timed > 0 then
+    notes = ("Gold per hour: %s%s\n%s"):format(money(math.floor(timedGold * HOUR / timed)),
+      timedComplete and "" or "+", notes)
+  end
+  return title, rows, notes
 end
 
 local ROW_HEIGHT = 14
@@ -599,7 +620,10 @@ events:SetScript("OnEvent", function(_, event, ...)
   elseif event == "PLAYER_MONEY" then
     onMoney()
   elseif event == "PLAYER_LEAVING_WORLD" then
-    current = nil -- zoning out: nothing more belongs to the run until the next PLAYER_ENTERING_WORLD
+    -- Zoning out (a /reload or logout too): nothing more belongs to the run until the next
+    -- PLAYER_ENTERING_WORLD, and its time inside stops here unless you go back in.
+    if current then current.left = time() end
+    current = nil
   elseif event == "MERCHANT_SHOW" or event == "MERCHANT_CLOSED" then
     atMerchant = event == "MERCHANT_SHOW"
   end
