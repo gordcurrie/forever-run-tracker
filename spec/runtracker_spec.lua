@@ -293,8 +293,42 @@ describe("ForeverRunTracker", function()
     it("sets, shows and clears the target", function()
       local env = boot()
       assert.equal("[Runs] Farming " .. SHOWN .. ". " .. SHOWN .. ": 0 runs, 0 drops.", farm(env, LINK))
-      assert.same({ itemID = 274995, link = LINK, id = env.now }, env.ForeverRunTrackerDB.farm)
+      assert.same({ itemID = 274995, link = LINK }, env.ForeverRunTrackerDB.farm)
       assert.equal("[Runs] Not farming anything.", farm(env))
+      assert.is_nil(env.ForeverRunTrackerDB.farm)
+    end)
+
+    it("picks the same item's runs back up after stopping, and keeps other items apart", function()
+      local env = boot()
+      farm(env, LINK)
+      runWith(env, SILK)
+      enter(env, nil)
+      farm(env) -- stop
+      runWith(env, SILK) -- not farming: not counted
+      enter(env, nil)
+      -- another item starts at 0
+      assert.matches(": 0 runs, 0 drops%.$", farm(env, "|cnIQ1:|Hitem:4306::::::::60:1486:::::::::|h[Silk Cloth]|h|r"))
+      enter(env, nil)
+      env.now = env.now + 600
+      assert.equal("[Runs] Farming " .. SHOWN .. ". " .. SHOWN .. ": 1 run, 0 drops (0.0%).", farm(env, LINK))
+      runWith(env, SCEPTER)
+      env.SlashCmdList.FRT("")
+      assert.equal("[Runs] " .. SHOWN .. ": 2 runs, 1 drop (50.0%).", lastChat(env))
+    end)
+
+    it("keeps a run on its first target when the target changes during it", function()
+      local env = boot()
+      farm(env, LINK)
+      enter(env, "Krol'dok Stronghold")
+      farm(env, "|cnIQ1:|Hitem:4306::::::::60:1486:::::::::|h[Silk Cloth]|h|r")
+      enter(env, nil)
+      enter(env, "Krol'dok Stronghold") -- continues the run
+      assert.equal(274995, env.ForeverRunTrackerDB.entries[1].farm)
+      assert.equal("[Runs] Farming " .. SHOWN .. ". " .. SHOWN .. ": 1 run, 0 drops (0.0%).", farm(env, LINK))
+    end)
+
+    it("drops a saved target without an item", function()
+      local env = boot(function(e) e.ForeverRunTrackerDB = { farm = { link = LINK, id = 5 } } end)
       assert.is_nil(env.ForeverRunTrackerDB.farm)
     end)
 
@@ -726,7 +760,7 @@ describe("ForeverRunTracker", function()
       for _ = 1, 3 do runWith(env, SILK) end
       local f = open(env)
       enter(env, nil)
-      env.SlashCmdList.FRT("farm " .. LINK) -- a new target, with no runs yet
+      env.SlashCmdList.FRT("farm |cnIQ1:|Hitem:4306::::::::60:1486:::::::::|h[Silk Cloth]|h|r") -- no runs yet
       assert.equal(2, f.rowCount) -- header and totals
       assert.equal("", f.cells[3][3]:GetText())
       assert.equal("", f.cells[5][3]:GetText())
