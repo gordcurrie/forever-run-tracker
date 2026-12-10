@@ -19,7 +19,7 @@ local function db()
   d.version = DB_VERSION
   -- Each entry is a run: { at = time(), instance = name, instanceID = id,
   --   loot = { [itemID] = count }, bosses = { [boss name] = { [itemID] = count } },
-  --   coin = copper gained inside, left = time() last zoned out of it }
+  --   coin = copper gained inside, inside = seconds spent inside over all visits }
   d.entries = d.entries or {}
   -- Per character, since instances are: d.open[playerGUID][name] = { seen = time last seen inside,
   -- run = index of its entry }, for dungeons entered since their last reset.
@@ -57,6 +57,7 @@ if not LOOT_PREFIX or LOOT_PREFIX == "" then LOOT_PREFIX = "You receive loot: " 
 
 local current -- the run of the dungeon you're in this visit, or nil
 local lastMoney -- GetMoney() when last seen, to count coin gained inside a run
+local enteredAt -- time() this visit to the current run started
 local atMerchant = false -- selling to a vendor isn't coin: the loot's vendor value already counts
 
 -- Times of the entries in the last hour, oldest first.
@@ -109,6 +110,19 @@ local function onEnteringWorld()
   end
   if d.farm and not current.farm then current.farm = d.farm.itemID end -- a run counts for one target
   lastMoney = GetMoney and GetMoney()
+  enteredAt = now
+end
+
+-- Zoning out (a /reload or logout too): the visit's time goes on the run, and nothing more belongs
+-- to it until the next PLAYER_ENTERING_WORLD.
+local function onLeavingWorld()
+  if not current then return end
+  local now = time()
+  current.inside = (current.inside or 0) + math.max(0, now - enteredAt)
+  -- Seen until now, so a run over an hour long still continues when you step out and back in.
+  local o = openFor(db())[current.instance]
+  if type(o) == "table" then o.seen = now end
+  current = nil
 end
 
 local function onSystemMessage(msg)
@@ -275,11 +289,11 @@ local function runStats(run)
   return items, fromBosses, money(gold) .. (complete and "" or "+"), gold, complete
 end
 
--- Seconds spent inside a run, from entering until last zoning out (until now while inside), or nil
--- for a run saved before this was recorded.
+-- Seconds spent inside a run over all its visits, this one included while inside, or nil for a run
+-- saved before this was recorded.
 local function duration(run)
-  local stop = run == current and time() or run.left
-  return stop and math.max(0, stop - run.at)
+  if run ~= current then return run.inside end
+  return (run.inside or 0) + math.max(0, time() - enteredAt)
 end
 
 -- "Last run: Krol'dok Stronghold, 8:12, 34 items, 1 from bosses, worth 3g 12s 40c."
@@ -387,10 +401,11 @@ local function tableContent()
   if #runs > TABLE_ROWS then title = ("%s (latest %d of %d shown)"):format(title, TABLE_ROWS, #runs) end
   local target = ""
   if farm and #runs > 0 then target = ("%d (%.1f%%)"):format(drops, 100 * drops / #runs) end
-  rows[#rows + 1] = { "", "", ("Total, %d run%s"):format(#runs, #runs == 1 and "" or "s"), clock(timed), items,
+  rows[#rows + 1] = { "", "", ("Total, %d run%s"):format(#runs, #runs == 1 and "" or "s"),
+    timed > 0 and clock(timed) or "", items,
     fromBosses, money(gold) .. (complete and "" or "+"), target }
   local notes = topLoot(loot)
-  if timed > 0 then
+  if timed >= 60 then -- less than a minute in, the rate means little
     notes = ("Gold per hour: %s%s\n%s"):format(money(math.floor(timedGold * HOUR / timed)),
       timedComplete and "" or "+", notes)
   end
@@ -620,10 +635,7 @@ events:SetScript("OnEvent", function(_, event, ...)
   elseif event == "PLAYER_MONEY" then
     onMoney()
   elseif event == "PLAYER_LEAVING_WORLD" then
-    -- Zoning out (a /reload or logout too): nothing more belongs to the run until the next
-    -- PLAYER_ENTERING_WORLD, and its time inside stops here unless you go back in.
-    if current then current.left = time() end
-    current = nil
+    onLeavingWorld()
   elseif event == "MERCHANT_SHOW" or event == "MERCHANT_CLOSED" then
     atMerchant = event == "MERCHANT_SHOW"
   end

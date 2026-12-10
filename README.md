@@ -11,7 +11,7 @@ Status: v1 is complete: instance entries, drops and the farm target, in `/runs` 
 - Items you loot in a dungeon are counted on that run, with boss loot tagged by boss. `/runs` also shows the last run and what it earned (coin looted inside plus the vendor value of the loot): `Last run: Krol'dok Stronghold, 8:12, 34 items, 1 from bosses, worth 3g 12s 40c.`
 - `/runs farm [item link]` (shift-click the item) farms that item: `/runs` shows runs and drops while farming it (stopping and farming it again later carries on the count), `[Blueprint: Expert Campfire]: 23 runs, 1 drop (4.3%)`, and a drop prints a line in chat. `/runs farm` stops.
 - The minimap button (campfire) shows the same lines in its tooltip. Left-click opens the run table, shift-click prints the lines to chat, right-click does `/reload` (which saves the data), drag moves it.
-- The run table (left-click the button, or `/runs table`) lists the farm target's runs, or the last 10 runs when not farming: time, dungeon, time inside, items, boss loot, gold and whether the run dropped the target, with totals, gold per hour (over time inside, so resets and run-backs aren't counted) and the most looted items. Escape closes it.
+- The run table (left-click the button, or `/runs table`) lists the farm target's runs, or the last 10 runs when not farming: time, dungeon, duration (time inside), items, boss loot, gold and whether the run dropped the target, with totals, gold per hour (over time inside, so resets and run-backs aren't counted) and the most looted items. Escape closes it.
 - When the game refuses an entry ("You have entered too many instances recently."), it prints when the next slot frees up.
 
 ## Develop

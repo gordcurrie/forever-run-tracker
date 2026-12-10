@@ -91,9 +91,19 @@ describe("ForeverRunTracker", function()
       env.now = env.now + 3599
       enter(env, "Krol'dok Stronghold")
       assert.equal(1, #env.ForeverRunTrackerDB.entries)
+      enter(env, nil)
       env.now = env.now + 3600
       enter(env, "Krol'dok Stronghold")
       assert.equal(2, #env.ForeverRunTrackerDB.entries)
+    end)
+
+    it("continues a run over an hour long when you step out and back in", function()
+      local env = boot()
+      enter(env, "Krol'dok Stronghold")
+      env.now = env.now + 3900
+      enter(env, nil)
+      enter(env, "Krol'dok Stronghold")
+      assert.equal(1, #env.ForeverRunTrackerDB.entries)
     end)
 
     it("ignores the world, raids and other system messages", function()
@@ -756,7 +766,7 @@ describe("ForeverRunTracker", function()
       assert.equal("Gold per hour: 3s 0c\nTop loot: Silk Cloth x2", f.loot:GetText()) -- 50c in 10 minutes
     end)
 
-    it("shows each run's time inside, counting re-entries, and leaves out runs without one", function()
+    it("adds up each run's time inside over its visits, and leaves out runs without one", function()
       local env = tableEnv()
       env.ForeverRunTrackerDB.entries[1] = { at = env.now - 9000, instance = "Stratholme", coin = 50000 } -- no left
       enter(env, "Krol'dok Stronghold")
@@ -768,10 +778,35 @@ describe("ForeverRunTracker", function()
       enter(env, nil)
       env.now = env.now + 1200 -- time outside doesn't count
       local f = open(env)
-      assert.same({ "Duration", "", "10:00", "10:00" }, column(f, 4))
+      assert.same({ "Duration", "", "9:00", "9:00" }, column(f, 4))
       assert.equal("Gold per hour: 0c\nTop loot: none", f.loot:GetText())
       env.SlashCmdList.FRT("")
-      assert.equal("[Runs] Last run: Krol'dok Stronghold, 10:00, 0 items, 0 from bosses, worth 0c.", lastChat(env))
+      assert.equal("[Runs] Last run: Krol'dok Stronghold, 9:00, 0 items, 0 from bosses, worth 0c.", lastChat(env))
+    end)
+
+    it("doesn't count time in another run while away from a continued one", function()
+      local env = tableEnv()
+      enter(env, "Krol'dok Stronghold")
+      env.now = env.now + 600
+      enter(env, "Stratholme", 329)
+      env.now = env.now + 1200
+      enter(env, "Krol'dok Stronghold") -- continues the first run
+      env.now = env.now + 540
+      enter(env, nil)
+      assert.same({ "Duration", "19:00", "20:00", "39:00" }, column(open(env), 4))
+    end)
+
+    it("shows no rate or total time until runs add up to a minute", function()
+      local env = tableEnv()
+      env.ForeverRunTrackerDB.entries[1] = { at = env.now - 9000, instance = "Stratholme", coin = 50000 } -- untimed
+      local f = open(env)
+      assert.equal("", column(f, 4)[3])
+      assert.equal("Top loot: none", f.loot:GetText())
+      enter(env, "Krol'dok Stronghold")
+      env.now = env.now + 59
+      env.SlashCmdList.FRT("table")
+      env.SlashCmdList.FRT("table")
+      assert.equal("Top loot: none", f.loot:GetText())
     end)
 
     it("blanks rows left over from a longer list", function()
