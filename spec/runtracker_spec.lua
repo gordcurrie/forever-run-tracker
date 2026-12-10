@@ -298,6 +298,32 @@ describe("ForeverRunTracker", function()
       assert.is_nil(env.ForeverRunTrackerDB.farm)
     end)
 
+    it("picks the same item's runs back up after stopping, and keeps other items apart", function()
+      local env = boot()
+      farm(env, LINK)
+      runWith(env, SILK)
+      enter(env, nil)
+      farm(env) -- stop
+      runWith(env, SILK) -- not farming: not counted
+      enter(env, nil)
+      -- another item starts at 0
+      assert.matches(": 0 runs, 0 drops%.$", farm(env, "|cnIQ1:|Hitem:4306::::::::60:1486:::::::::|h[Silk Cloth]|h|r"))
+      enter(env, nil)
+      env.now = env.now + 600
+      assert.equal("[Runs] Farming " .. SHOWN .. ". " .. SHOWN .. ": 1 run, 0 drops (0.0%).", farm(env, LINK))
+      runWith(env, SCEPTER)
+      env.SlashCmdList.FRT("")
+      assert.equal("[Runs] " .. SHOWN .. ": 2 runs, 1 drop (50.0%).", lastChat(env))
+    end)
+
+    it("remembers the target farmed before this version as that item's runs", function()
+      local env = boot(function(e)
+        e.ForeverRunTrackerDB = { farm = { itemID = 274995, link = LINK, id = 123 }, entries = { { at = 1, instance = "x", farm = 123 } } }
+      end)
+      farm(env)
+      assert.equal("[Runs] Farming " .. SHOWN .. ". " .. SHOWN .. ": 1 run, 0 drops (0.0%).", farm(env, LINK))
+    end)
+
     it("explains usage without an item link", function()
       local env = boot()
       assert.equal("[Runs] Usage: /runs farm [item link] (shift-click the item), or /runs farm to stop.", farm(env, "campfire"))
@@ -726,7 +752,7 @@ describe("ForeverRunTracker", function()
       for _ = 1, 3 do runWith(env, SILK) end
       local f = open(env)
       enter(env, nil)
-      env.SlashCmdList.FRT("farm " .. LINK) -- a new target, with no runs yet
+      env.SlashCmdList.FRT("farm |cnIQ1:|Hitem:4306::::::::60:1486:::::::::|h[Silk Cloth]|h|r") -- no runs yet
       assert.equal(2, f.rowCount) -- header and totals
       assert.equal("", f.cells[3][3]:GetText())
       assert.equal("", f.cells[5][3]:GetText())

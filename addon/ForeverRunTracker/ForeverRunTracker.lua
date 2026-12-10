@@ -27,8 +27,12 @@ local function db()
   d.encounters = d.encounters or {} -- [encounterID] = name, kept so a /reload doesn't lose them
   if type(d.minimap) ~= "table" then d.minimap = {} end
   d.minimap.angle = tonumber(d.minimap.angle) or 160 -- the button's position on the minimap edge, in degrees
-  -- d.farm = { itemID = id, link = item link, id = time() set } while farming an item, else nil.
+  -- d.farm = { itemID = id, link = item link, id = farm id } while farming an item, else nil.
   -- Runs made or continued while farming are marked with entry.farm = d.farm.id.
+  -- d.farmIDs[itemID] = farm id: farming an item again picks its runs back up, so stopping and
+  -- starting doesn't split them.
+  if type(d.farmIDs) ~= "table" then d.farmIDs = {} end
+  if d.farm and not d.farmIDs[d.farm.itemID] then d.farmIDs[d.farm.itemID] = d.farm.id end -- farmed before this
   return d
 end
 
@@ -296,7 +300,8 @@ local function setFarm(arg)
     out("Usage: /runs farm [item link] (shift-click the item), or /runs farm to stop.")
     return
   end
-  d.farm = { itemID = id, link = link, id = time() }
+  d.farmIDs[id] = d.farmIDs[id] or time()
+  d.farm = { itemID = id, link = link, id = d.farmIDs[id] }
   if current then current.farm = d.farm.id end -- set inside a dungeon, the run you're in counts
   out(("Farming %s. %s."):format(link, farmLine(d.farm)))
 end
