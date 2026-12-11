@@ -25,3 +25,7 @@ make addon    # lint, then copy addon/* to the WoW AddOns folder; /reload in gam
 - **Tools.** luacheck and busted come from luarocks: `luarocks install luacheck 1.2.0-1` and `luarocks install busted 2.3.0-1`.
 - **WoW folder.** `make addon` defaults to `/Applications/World of Warcraft/_forever_`. Set `WOW_DIR=/path/to/_forever_` (or `FRT_WOW_DIR`) for another install.
 - **Saving.** WoW writes SavedVariables (`ForeverRunTrackerDB`) only on `/reload` or logout.
+
+## License
+
+MIT; see [LICENSE](LICENSE).

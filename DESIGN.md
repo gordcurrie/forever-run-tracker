@@ -18,11 +18,11 @@ Out of scope for v1: raid lockouts, sharing data between players, any automation
 
 ## What we know about the Forever client
 
-This comes from probing the client while building Forever Gear Check (github.com/gordcurrie/forever-gear-check, README "Probe results"):
+This comes from probing the client while building an earlier addon:
 
 - **Client and API.** The client is 1.60.1, Interface `16001` (build 71139 then; build 71309 by the probe below, same Interface). Forever runs a modern client API, not the Classic one. Most classic global functions are missing, and their `C_*` replacements work (`C_Item`, `C_TooltipInfo`, `C_Spell`, `C_Container`, `C_Timer`). Prefer the `C_*` call, and wrap calls in `pcall` when unsure a function exists.
 - **Events.** Register them through `pcall`, so an event this client lacks is skipped instead of erroring.
-- **Saving.** SavedVariables are written only on `/reload` or logout. A right-click on the minimap button to `/reload` (as Forever Gear Check does) is a nice touch.
+- **Saving.** SavedVariables are written only on `/reload` or logout. A right-click on the minimap button to `/reload` is a nice touch.
 - **Errors.** Error messages come through `UI_ERROR_MESSAGE` (`messageType, message`) and system chat through `CHAT_MSG_SYSTEM`.
 
 ### Probe results
@@ -87,7 +87,7 @@ Every run is kept; `entries` is never trimmed. The run table, the farm target's 
 ## UI
 
 - **Start small.** The `/runs` command plus a minimap button (campfire icon; left-click opens the run table, shift-click prints `/runs`, right-click reloads, drag to move) with a tooltip carrying the same lines. While shown, the tooltip redraws every second for the countdown (a local timer, no server calls). No hide toggle in v1.
-- **Button.** The button pattern (angle saved in the DB, `GetCursorPosition` drag maths) is in Forever Gear Check's `addon/ForeverGearCheck/ForeverGearCheck.lua` (`createMinimapButton`).
+- **Button.** The usual minimap button pattern: the angle saved in the DB, and `GetCursorPosition` drag maths to move it around the edge.
 - **Run table.** A movable window (`BasicFrameTemplateWithInset`; X or Escape closes it) opened by left-clicking the button or `/runs table`. It lists the farm target's runs, or the last 10 runs when not farming: #, time, dungeon, items, boss loot, gold, and whether the run dropped the target. A run's duration is its time inside, added up over its visits (`inside`, added to on PLAYER_LEAVING_WORLD, which also fires on /reload and logout), plus the current visit while inside. Time outside, between runs or between re-entries, doesn't count. The totals row adds them up, and a "Gold per hour" line goes over the runs that have one, once they add up to a minute (runs saved before `inside` existed show a blank and are left out). After a crash nothing since the last save is kept anyway, so there's no need to save the time more often. Only the latest 15 rows are shown, but the totals row and the "Top loot" line (the five items looted most) cover every listed run. Each cell is its own single-line font string (made as rows are needed, then reused), so a cell too long for its column is cut short with "..." instead of wrapping and pushing the rows below out of line. A multi-line string per column doesn't work: with word wrap off, the client shows only its first line. It redraws when it opens and, while open, on new runs, loot, money, and item info loading (`GET_ITEM_INFO_RECEIVED`, only for items it shows that weren't loaded), once per half second at most, so an AoE loot burst costs one redraw.
 
 ## Blizzard's UI Add-On Policy
