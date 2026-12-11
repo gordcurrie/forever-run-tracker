@@ -1,11 +1,10 @@
 name: Lua
 
+# Runs on every PR, not only code changes, so it can be a required check for merging to main.
 on:
   pull_request:
-    paths: ["addon/**", "spec/**", ".luacheckrc", ".github/workflows/lua.yml"]
   push:
     branches: [main]
-    paths: ["addon/**", "spec/**", ".luacheckrc", ".github/workflows/lua.yml"]
 
 permissions:
   contents: read
