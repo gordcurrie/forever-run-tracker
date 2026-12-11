@@ -28,8 +28,10 @@ The data is saved per account in `WTF/Account/<account>/SavedVariables/ForeverRu
 make test     # busted specs (spec/), against the stub client in spec/wow.lua
 make lint     # luacheck, Lua 5.1 rules
 make addon    # lint, then copy addon/* to the WoW AddOns folder; /reload in game
-make zip      # lint and test, then build/ForeverRunTracker-<version>.zip for a release
+make zip      # lint and test, then build/ForeverRunTracker-<version>.zip from the last commit
 ```
+
+To release: bump `## Version` in the .toc and merge that, then on main run `make zip`, tag `v<version>`, and publish a GitHub release with the zip attached.
 
 - **Tools.** luacheck and busted come from luarocks: `luarocks install luacheck 1.2.0-1` and `luarocks install busted 2.3.0-1`.
 - **WoW folder.** `make addon` defaults to `/Applications/World of Warcraft/_forever_`. Set `WOW_DIR=/path/to/_forever_` (or `FRT_WOW_DIR`) for another install.

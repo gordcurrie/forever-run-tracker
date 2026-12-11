@@ -21,10 +21,11 @@ addon: lint
 		echo "Installed $$a"; \
 	done
 	@echo "Installed to $(ADDONS). /reload in game."
-# Zips the addon for a GitHub release, versioned from its .toc.
-VERSION := $(shell sed -n 's/^\#\# Version: *//p' addon/ForeverRunTracker/ForeverRunTracker.toc | tr -d '\r')
+# Zips the addon for a GitHub release, versioned from its .toc. Built from the last commit with
+# git archive, so local edits and stray files don't ship.
+VERSION := $(shell awk -F': *' '/Version:/ {print $$2}' addon/ForeverRunTracker/ForeverRunTracker.toc | tr -d '\r')
 zip: lint test
+	@test -n "$(VERSION)" || { echo "No Version line in ForeverRunTracker.toc"; exit 1; }
 	@mkdir -p build
-	@rm -f build/ForeverRunTracker-$(VERSION).zip
-	cd addon && zip -qr ../build/ForeverRunTracker-$(VERSION).zip ForeverRunTracker -x '*.DS_Store'
-	@echo "Built build/ForeverRunTracker-$(VERSION).zip"
+	git archive --format=zip --prefix=ForeverRunTracker/ -o build/ForeverRunTracker-$(VERSION).zip HEAD:addon/ForeverRunTracker
+	@echo "Built build/ForeverRunTracker-$(VERSION).zip from $$(git rev-parse --short HEAD)"
