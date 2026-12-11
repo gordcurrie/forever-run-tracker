@@ -9,11 +9,11 @@ on:
 permissions:
   contents: read
 
-# A new push to a PR cancels the run it replaces. Runs on main aren't cancelled, so every merge
-# commit gets a finished run.
+# A new push to a PR cancels the run it replaces. Runs on main are grouped by commit, so every
+# merge commit gets a finished run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
 
 # luacheck and busted are installed with luarocks at pinned versions (the same as local), rather
 # than through the luacheck Docker action, whose image is referenced by a mutable tag.
