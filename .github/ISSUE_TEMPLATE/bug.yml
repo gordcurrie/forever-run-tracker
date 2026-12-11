@@ -1,0 +1,31 @@
+name: Bug report
+description: Something in the addon isn't working
+labels: [bug]
+body:
+  - type: input
+    id: build
+    attributes:
+      label: Client build
+      description: Run `/dump GetBuildInfo()` in game and paste the result.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Addon version
+      description: The `## Version` line in ForeverRunTracker.toc, or the release you downloaded.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Lua error
+      description: The full error text, if any (`/console scriptErrors 1` shows errors in game).
+      render: text
