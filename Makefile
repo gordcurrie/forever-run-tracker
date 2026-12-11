@@ -1,4 +1,4 @@
-.PHONY: test lint addon
+.PHONY: test lint addon zip
 
 WOW_DIR ?= $(or $(FRT_WOW_DIR),/Applications/World of Warcraft/_forever_)
 ADDONS  := $(WOW_DIR)/Interface/AddOns
@@ -21,3 +21,10 @@ addon: lint
 		echo "Installed $$a"; \
 	done
 	@echo "Installed to $(ADDONS). /reload in game."
+# Zips the addon for a GitHub release, versioned from its .toc.
+VERSION := $(shell sed -n 's/^\#\# Version: *//p' addon/ForeverRunTracker/ForeverRunTracker.toc | tr -d '\r')
+zip: lint test
+	@mkdir -p build
+	@rm -f build/ForeverRunTracker-$(VERSION).zip
+	cd addon && zip -qr ../build/ForeverRunTracker-$(VERSION).zip ForeverRunTracker -x '*.DS_Store'
+	@echo "Built build/ForeverRunTracker-$(VERSION).zip"

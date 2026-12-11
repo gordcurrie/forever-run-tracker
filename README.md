@@ -2,7 +2,15 @@
 
 A WoW: Forever addon that tracks dungeon entries against the instance limit and what bosses drop. It's built for farming an item, for example Blueprint: Expert Campfire.
 
-Status: v1 is complete: instance entries, drops and the farm target, in `/runs` and the minimap button. The plan is in [DESIGN.md](DESIGN.md).
+Status: 1.0. It tracks instance entries, drops, gold and time per run, and a farm target, in `/runs`, the minimap button and a run table. The design and what's known about the Forever client are in [DESIGN.md](DESIGN.md).
+
+## Install
+
+1. Download `ForeverRunTracker-<version>.zip` from the [latest release](../../releases/latest).
+2. Unzip it into your WoW: Forever `Interface/AddOns` folder, so you have `Interface/AddOns/ForeverRunTracker/ForeverRunTracker.toc`. On a Mac that's usually `/Applications/World of Warcraft/_forever_/Interface/AddOns`.
+3. Start the game, or `/reload` if it's running.
+
+The data is saved per account in `WTF/Account/<account>/SavedVariables/ForeverRunTracker.lua`, and only written on `/reload` or logout.
 
 ## Use
 
@@ -20,6 +28,7 @@ Status: v1 is complete: instance entries, drops and the farm target, in `/runs` 
 make test     # busted specs (spec/), against the stub client in spec/wow.lua
 make lint     # luacheck, Lua 5.1 rules
 make addon    # lint, then copy addon/* to the WoW AddOns folder; /reload in game
+make zip      # lint and test, then build/ForeverRunTracker-<version>.zip for a release
 ```
 
 - **Tools.** luacheck and busted come from luarocks: `luarocks install luacheck 1.2.0-1` and `luarocks install busted 2.3.0-1`.
