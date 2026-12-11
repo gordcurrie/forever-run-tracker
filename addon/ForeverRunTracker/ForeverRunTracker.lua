@@ -203,8 +203,8 @@ end
 -- Boss loot is counted per boss on the run, separately from loot, so it doesn't matter whether this
 -- comes before or after the CHAT_MSG_LOOT line for the same item.
 local function onEncounterLoot(encounterID, itemID, _, quantity, playerName)
-  -- Skip someone else's, in a group. Forever gives the looter as "Name Surname" ("Ereur Ironward")
-  -- where UnitName("player") is just "Ereur"; strip a "-Realm" suffix too.
+  -- Skip someone else's, in a group. Forever gives the looter as "Name Surname" ("Tester Stoneforge")
+  -- where UnitName("player") is just "Tester"; strip a "-Realm" suffix too.
   local looter, me = (playerName or ""):gsub("%-.*$", ""), UnitName("player") or ""
   if looter ~= me and looter:sub(1, #me + 1) ~= me .. " " then return end
   if not current or not itemID then return end
@@ -521,7 +521,6 @@ end
 
 -- Minimap button: left-click toggles the run table, shift-left-click prints /runs to chat,
 -- right-click reloads (which writes the saved data to disk), drag moves it around the minimap edge.
--- The pattern is Forever Gear Check's.
 
 local button
 

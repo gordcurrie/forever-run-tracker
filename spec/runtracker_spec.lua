@@ -13,7 +13,7 @@ local function boot(setup)
   env.UnitGUID = function() return env.playerGUID end
   env.playerGUID = "Player-1-A"
   env.LOOT_ITEM_SELF = "You receive loot: %s."
-  env.UnitName = function() return "Ereur" end -- the looter in boss loot events is "Ereur Ironward"
+  env.UnitName = function() return "Tester" end -- the looter in boss loot events is "Tester Stoneforge"
   if setup then setup(env) end
   wow.load(env, ADDON, "ForeverRunTracker")
   wow.fire(env, "PLAYER_LOGIN")
@@ -242,9 +242,9 @@ describe("ForeverRunTracker", function()
       enter(env, "Krol'dok Stronghold")
       wow.fire(env, "CHAT_MSG_LOOT", SILK) -- trash
       wow.fire(env, "ENCOUNTER_END", 3450, "Slavecrusher Grox", 1, 5, 1)
-      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 4306, "[Silk Cloth]", 1, "Ereur Ironward", "PALADIN")
+      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 4306, "[Silk Cloth]", 1, "Tester Stoneforge", "PALADIN")
       wow.fire(env, "CHAT_MSG_LOOT", "You receive loot: |cnIQ1:|Hitem:4306::::|h[Silk Cloth]|h|r")
-      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3451, 274995, "[Slavecrusher Scepter]", 1, "Ereur Ironward-Forever", "PALADIN")
+      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3451, 274995, "[Slavecrusher Scepter]", 1, "Tester Stoneforge-Forever", "PALADIN")
       assert.same({ [4306] = 3 }, run(env).loot)
       assert.same({ ["Slavecrusher Grox"] = { [4306] = 1 }, ["encounter 3451"] = { [274995] = 1 } }, run(env).bosses)
     end)
@@ -255,7 +255,7 @@ describe("ForeverRunTracker", function()
       local saved = env.ForeverRunTrackerDB
       env = boot(function(e) e.ForeverRunTrackerDB = saved end)
       enter(env, "Krol'dok Stronghold")
-      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 274995, "[Slavecrusher Scepter]", 1, "Ereur Ironward", "PALADIN")
+      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 274995, "[Slavecrusher Scepter]", 1, "Tester Stoneforge", "PALADIN")
       assert.same({ ["Slavecrusher Grox"] = { [274995] = 1 } }, run(env).bosses)
     end)
 
@@ -263,7 +263,7 @@ describe("ForeverRunTracker", function()
       local env = boot()
       enter(env, "Krol'dok Stronghold")
       wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 274995, "[Slavecrusher Scepter]", 1, "Iskwew", "DRUID")
-      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 274995, "[Slavecrusher Scepter]", 1, "Ereurwen Ash", "DRUID")
+      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 274995, "[Slavecrusher Scepter]", 1, "Testerwen Ash", "DRUID")
       assert.is_nil(run(env).bosses)
     end)
 
@@ -277,7 +277,7 @@ describe("ForeverRunTracker", function()
       enter(env, "Krol'dok Stronghold")
       wow.fire(env, "CHAT_MSG_LOOT", SILK)
       wow.fire(env, "CHAT_MSG_LOOT", SCEPTER)
-      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 274995, "[Slavecrusher Scepter]", 1, "Ereur Ironward", "PALADIN")
+      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 274995, "[Slavecrusher Scepter]", 1, "Tester Stoneforge", "PALADIN")
       env.SlashCmdList.FRT("")
       assert.equal("[Runs] Last run: Krol'dok Stronghold, 0:00, 3 items, 1 from bosses, worth 0c+.", lastChat(env))
     end)
@@ -395,7 +395,7 @@ describe("ForeverRunTracker", function()
       local env = boot()
       farm(env, LINK)
       enter(env, "Krol'dok Stronghold")
-      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 274995, LINK, 1, "Ereur Ironward", "PALADIN")
+      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 274995, LINK, 1, "Tester Stoneforge", "PALADIN")
       assert.equal("[Runs] " .. SHOWN .. " dropped! " .. SHOWN .. ": 1 run, 1 drop (100.0%).", lastChat(env))
       local before = #env.chat
       wow.fire(env, "CHAT_MSG_LOOT", SCEPTER)
@@ -504,8 +504,8 @@ describe("ForeverRunTracker", function()
     it("values a boss item whose loot line was missed, without counting twice", function()
       local env = goldEnv()
       enter(env, "Krol'dok Stronghold")
-      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 274995, "[Slavecrusher Scepter]", 1, "Ereur Ironward", "PALADIN")
-      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 4306, "[Silk Cloth]", 2, "Ereur Ironward", "PALADIN")
+      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 274995, "[Slavecrusher Scepter]", 1, "Tester Stoneforge", "PALADIN")
+      wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 4306, "[Silk Cloth]", 2, "Tester Stoneforge", "PALADIN")
       wow.fire(env, "CHAT_MSG_LOOT", SILK) -- 2 Silk, the same as the boss's
       env.SlashCmdList.FRT("")
       -- 10203 + 2 x 25 = 10253
