@@ -22,6 +22,7 @@ end
 
 -- Zones into a dungeon (instanceID 8th, as on Forever), or out to the world with no name.
 local function enter(env, name, id)
+  wow.fire(env, "PLAYER_LEAVING_WORLD") -- the client fires it on every zone change
   env.instance = name and { name, "party", 0, "", 0, 0, false, id or 3039, 0, nil, false } or nil
   wow.fire(env, "PLAYER_ENTERING_WORLD", false, false)
 end
@@ -90,9 +91,19 @@ describe("ForeverRunTracker", function()
       env.now = env.now + 3599
       enter(env, "Krol'dok Stronghold")
       assert.equal(1, #env.ForeverRunTrackerDB.entries)
+      enter(env, nil)
       env.now = env.now + 3600
       enter(env, "Krol'dok Stronghold")
       assert.equal(2, #env.ForeverRunTrackerDB.entries)
+    end)
+
+    it("continues a run over an hour long when you step out and back in", function()
+      local env = boot()
+      enter(env, "Krol'dok Stronghold")
+      env.now = env.now + 3900
+      enter(env, nil)
+      enter(env, "Krol'dok Stronghold")
+      assert.equal(1, #env.ForeverRunTrackerDB.entries)
     end)
 
     it("ignores the world, raids and other system messages", function()
@@ -268,7 +279,7 @@ describe("ForeverRunTracker", function()
       wow.fire(env, "CHAT_MSG_LOOT", SCEPTER)
       wow.fire(env, "ENCOUNTER_LOOT_RECEIVED", 3450, 274995, "[Slavecrusher Scepter]", 1, "Ereur Ironward", "PALADIN")
       env.SlashCmdList.FRT("")
-      assert.equal("[Runs] Last run: Krol'dok Stronghold, 3 items, 1 from bosses, worth 0c+.", lastChat(env))
+      assert.equal("[Runs] Last run: Krol'dok Stronghold, 0:00, 3 items, 1 from bosses, worth 0c+.", lastChat(env))
     end)
   end)
 
@@ -456,7 +467,7 @@ describe("ForeverRunTracker", function()
       wow.fire(env, "CHAT_MSG_LOOT", SCEPTER) -- 10203c
       env.SlashCmdList.FRT("")
       -- 215 + 50 + 10203 = 10468
-      assert.equal("[Runs] Last run: Krol'dok Stronghold, 3 items, 0 from bosses, worth 1g 4s 68c.", lastChat(env))
+      assert.equal("[Runs] Last run: Krol'dok Stronghold, 0:00, 3 items, 0 from bosses, worth 1g 4s 68c.", lastChat(env))
     end)
 
     it("counts an item the client hasn't cached yet as 0", function()
@@ -465,7 +476,7 @@ describe("ForeverRunTracker", function()
       enter(env, "Krol'dok Stronghold")
       wow.fire(env, "CHAT_MSG_LOOT", SILK)
       env.SlashCmdList.FRT("")
-      assert.equal("[Runs] Last run: Krol'dok Stronghold, 2 items, 0 from bosses, worth 0c+.", lastChat(env))
+      assert.equal("[Runs] Last run: Krol'dok Stronghold, 0:00, 2 items, 0 from bosses, worth 0c+.", lastChat(env))
     end)
 
     it("doesn't count sales at a merchant, or money while zoning out", function()
@@ -498,7 +509,7 @@ describe("ForeverRunTracker", function()
       wow.fire(env, "CHAT_MSG_LOOT", SILK) -- 2 Silk, the same as the boss's
       env.SlashCmdList.FRT("")
       -- 10203 + 2 x 25 = 10253
-      assert.equal("[Runs] Last run: Krol'dok Stronghold, 3 items, 3 from bosses, worth 1g 2s 53c.", lastChat(env))
+      assert.equal("[Runs] Last run: Krol'dok Stronghold, 0:00, 3 items, 3 from bosses, worth 1g 2s 53c.", lastChat(env))
     end)
 
     it("formats silver and copper without empty gold", function()
@@ -506,7 +517,7 @@ describe("ForeverRunTracker", function()
       enter(env, "Krol'dok Stronghold")
       gain(env, 1203)
       env.SlashCmdList.FRT("")
-      assert.equal("[Runs] Last run: Krol'dok Stronghold, 0 items, 0 from bosses, worth 12s 3c.", lastChat(env))
+      assert.equal("[Runs] Last run: Krol'dok Stronghold, 0:00, 0 items, 0 from bosses, worth 12s 3c.", lastChat(env))
     end)
   end)
 
@@ -557,13 +568,13 @@ describe("ForeverRunTracker", function()
       assert.same({
         "Forever Run Tracker",
         "1 of 5 this hour (4 free).",
-        "Last run: Krol'dok Stronghold, 0 items, 0 from bosses, worth 0c.",
+        "Last run: Krol'dok Stronghold, 0:00, 0 items, 0 from bosses, worth 0c.",
         "Left-click: run table. Shift-click: print to chat.",
         "Right-click: /reload (saves data). Drag: move.",
       }, tip.lines)
       wow.fire(env, "CHAT_MSG_LOOT", SILK)
       wow.tick(env)
-      assert.equal("Last run: Krol'dok Stronghold, 2 items, 0 from bosses, worth 0c+.", tip.lines[3])
+      assert.equal("Last run: Krol'dok Stronghold, 0:00, 2 items, 0 from bosses, worth 0c+.", tip.lines[3])
       b.scripts.OnLeave(b)
       wow.tick(env) -- the refresh stops on leaving, though the client keeps the tooltip's owner
       assert.same({}, env.timers)
@@ -657,7 +668,7 @@ describe("ForeverRunTracker", function()
       local f = open(env)
       assert.is_true(f:IsShown())
       assert.equal("Last runs", f.title:GetText())
-      local items = column(f, 4)
+      local items = column(f, 5)
       assert.equal(12, #items) -- header, 10 runs, totals
       assert.same({ "Items", "2", "2" }, { items[1], items[2], items[3] })
       assert.equal("1", items[11])
@@ -666,9 +677,10 @@ describe("ForeverRunTracker", function()
       assert.equal("Krol'dok Stronghold", column(f, 3)[2])
       assert.equal("1", column(f, 1)[2])
       -- 9 x 2 x 25c + 10203c
-      assert.equal("1g 6s 53c", column(f, 6)[12])
-      assert.equal("", column(f, 7)[12])
-      assert.equal("Top loot: Silk Cloth x18, Slavecrusher Scepter x1", f.loot:GetText())
+      assert.equal("1g 6s 53c", column(f, 7)[12])
+      assert.equal("", column(f, 8)[12])
+      -- 10 runs of 10 minutes: 10653c an hour and 40 minutes
+      assert.equal("Gold per hour: 63s 91c\nTop loot: Silk Cloth x18, Slavecrusher Scepter x1", f.loot:GetText())
     end)
 
     it("lists the farm target's runs, marking the ones that dropped it", function()
@@ -680,7 +692,7 @@ describe("ForeverRunTracker", function()
       runWith(env, SILK, SCEPTER)
       local f = open(env)
       assert.equal("Farming " .. LINK, f.title:GetText())
-      assert.same({ "Target", "", "yes", "1 (50.0%)" }, column(f, 7))
+      assert.same({ "Target", "", "yes", "1 (50.0%)" }, column(f, 8))
       assert.same({ "#", "1", "2", "" }, column(f, 1))
     end)
 
@@ -694,17 +706,17 @@ describe("ForeverRunTracker", function()
       assert.equal(17, #n)
       assert.equal("6", n[2])
       assert.equal("Total, 20 runs", column(f, 3)[17])
-      assert.equal("0 (0.0%)", column(f, 7)[17])
+      assert.equal("0 (0.0%)", column(f, 8)[17])
     end)
 
     it("updates while open, toggles with /runs table, and closes with Escape", function()
       local env = tableEnv()
       enter(env, "Krol'dok Stronghold")
       local f = open(env)
-      assert.equal("0", column(f, 4)[2])
+      assert.equal("0", column(f, 5)[2])
       wow.fire(env, "CHAT_MSG_LOOT", SILK)
       wow.runTimers(env)
-      assert.equal("2", column(f, 4)[2])
+      assert.equal("2", column(f, 5)[2])
       assert.same({ "ForeverRunTrackerTable" }, env.UISpecialFrames)
       env.SlashCmdList.FRT("farm " .. LINK)
       assert.equal("Farming " .. LINK, f.title:GetText())
@@ -729,9 +741,9 @@ describe("ForeverRunTracker", function()
       local f = open(env)
       for _ = 1, 5 do wow.fire(env, "CHAT_MSG_LOOT", SILK) end
       assert.equal(1, #env.timers)
-      assert.equal("0", column(f, 4)[2])
+      assert.equal("0", column(f, 5)[2])
       wow.runTimers(env)
-      assert.equal("10", column(f, 4)[2])
+      assert.equal("10", column(f, 5)[2])
     end)
 
     it("doesn't redraw while closed", function()
@@ -747,11 +759,54 @@ describe("ForeverRunTracker", function()
       env.C_Item.GetItemInfo = function() return nil end
       runWith(env, SILK)
       local f = open(env)
-      assert.equal("Top loot: item 4306 x2", f.loot:GetText())
+      assert.equal("Gold per hour: 0c+\nTop loot: item 4306 x2", f.loot:GetText())
       env.C_Item.GetItemInfo = getInfo
       wow.fire(env, "GET_ITEM_INFO_RECEIVED", 4306, true)
       wow.runTimers(env)
-      assert.equal("Top loot: Silk Cloth x2", f.loot:GetText())
+      assert.equal("Gold per hour: 3s 0c\nTop loot: Silk Cloth x2", f.loot:GetText()) -- 50c in 10 minutes
+    end)
+
+    it("adds up each run's time inside over its visits, and leaves out runs without one", function()
+      local env = tableEnv()
+      env.ForeverRunTrackerDB.entries[1] = { at = env.now - 9000, instance = "Stratholme", coin = 50000 } -- no left
+      enter(env, "Krol'dok Stronghold")
+      env.now = env.now + 300
+      enter(env, nil) -- out for a minute
+      env.now = env.now + 60
+      enter(env, "Krol'dok Stronghold") -- continues the run
+      env.now = env.now + 240
+      enter(env, nil)
+      env.now = env.now + 1200 -- time outside doesn't count
+      local f = open(env)
+      assert.same({ "Duration", "", "9:00", "9:00" }, column(f, 4))
+      assert.equal("Gold per hour: 0c\nTop loot: none", f.loot:GetText())
+      env.SlashCmdList.FRT("")
+      assert.equal("[Runs] Last run: Krol'dok Stronghold, 9:00, 0 items, 0 from bosses, worth 0c.", lastChat(env))
+    end)
+
+    it("doesn't count time in another run while away from a continued one", function()
+      local env = tableEnv()
+      enter(env, "Krol'dok Stronghold")
+      env.now = env.now + 600
+      enter(env, "Stratholme", 329)
+      env.now = env.now + 1200
+      enter(env, "Krol'dok Stronghold") -- continues the first run
+      env.now = env.now + 540
+      enter(env, nil)
+      assert.same({ "Duration", "19:00", "20:00", "39:00" }, column(open(env), 4))
+    end)
+
+    it("shows no rate or total time until runs add up to a minute", function()
+      local env = tableEnv()
+      env.ForeverRunTrackerDB.entries[1] = { at = env.now - 9000, instance = "Stratholme", coin = 50000 } -- untimed
+      local f = open(env)
+      assert.equal("", column(f, 4)[3])
+      assert.equal("Top loot: none", f.loot:GetText())
+      enter(env, "Krol'dok Stronghold")
+      env.now = env.now + 59
+      env.SlashCmdList.FRT("table")
+      env.SlashCmdList.FRT("table")
+      assert.equal("Top loot: none", f.loot:GetText())
     end)
 
     it("blanks rows left over from a longer list", function()
@@ -770,7 +825,7 @@ describe("ForeverRunTracker", function()
       local env = tableEnv()
       for _ = 1, 2 do runWith(env, SILK) end
       local f = open(env)
-      for c = 1, 7 do assert.equal(-36 - 2 * 14, f.cells[3][c].point.y) end -- header, run 1, run 2
+      for c = 1, 8 do assert.equal(-36 - 2 * 14, f.cells[3][c].point.y) end -- header, run 1, run 2
       assert.equal(f.cells[2][4].point.x, f.cells[4][4].point.x)
       assert.equal(-36 - 4 * 14 - 10, f.loot.point.y) -- under header, 2 runs and totals
     end)
@@ -789,7 +844,7 @@ describe("ForeverRunTracker", function()
       local env = tableEnv()
       env.C_Item.GetItemInfo = function() return nil end
       runWith(env, SILK)
-      assert.equal("Top loot: item 4306 x2", open(env).loot:GetText())
+      assert.equal("Gold per hour: 0c+\nTop loot: item 4306 x2", open(env).loot:GetText())
     end)
   end)
 
