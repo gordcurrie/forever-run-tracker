@@ -1,5 +1,7 @@
 # Forever Run Tracker
 
+[![Lua](https://github.com/gordcurrie/forever-run-tracker/actions/workflows/lua.yml/badge.svg)](https://github.com/gordcurrie/forever-run-tracker/actions/workflows/lua.yml)
+
 A WoW: Forever addon that tracks dungeon entries against the instance limit and what bosses drop. It's built for farming an item, for example Blueprint: Expert Campfire.
 
 Status: 1.0. It tracks instance entries, drops, gold and time per run, and a farm target, in `/runs`, the minimap button and a run table. The design and what's known about the Forever client are in [DESIGN.md](DESIGN.md).
