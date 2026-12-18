@@ -1,8 +1,8 @@
 # Forever Run Tracker
 
-A WoW: Forever addon that tracks dungeon entries against the instance limit and what bosses drop. It's built for farming an item, for example Blueprint: Expert Campfire.
+A WoW: Forever addon for farming a rare drop. Pick the item you're after and it counts your runs and drops, gives your drop rate, and shows what each run earned and how long it took, so you can tell whether the farm is worth it. It also keeps count of the 5 new instances per hour Forever allows.
 
-Status: 1.0. It tracks instance entries, drops, gold and time per run, and a farm target, in `/runs`, the minimap button and a run table. The design and what's known about the Forever client are in [DESIGN.md](DESIGN.md).
+Status: 1.0. The design and what's known about the Forever client are in [DESIGN.md](DESIGN.md).
 
 ## Install
 
@@ -12,15 +12,26 @@ Status: 1.0. It tracks instance entries, drops, gold and time per run, and a far
 
 The data is saved per account in `WTF/Account/<account>/SavedVariables/ForeverRunTracker.lua`, and only written on `/reload` or logout.
 
-## Use
+## Farm an item
 
-- `/runs` shows new instances entered in the last hour against Forever's limit of 5, and, at the limit, when the next slot frees up: `3 of 5 this hour (2 free)`, `5 of 5 this hour, next slot in 12:40`.
+- `/runs farm [item link]` (shift-click the item into chat) sets the item you're farming. The run you're in and every run after count toward it (a run stays with the first item it was counted for), and a drop prints a line in chat. `/runs farm` stops; farming the same item again later carries on the count.
+- `/runs` shows the runs and drops so far: `[Blueprint: Expert Campfire]: 23 runs, 1 drop (4.3%)`.
+- The run table (left-click the minimap button, or `/runs table`) lists the farm's runs (the latest 15; the totals cover all of them): time, dungeon, duration (time inside), items, boss loot, gold and whether the run dropped the item. Below are the totals, gold per hour (over time inside, so resets and run-backs aren't counted) and the most looted items. Escape closes it.
+
+## Every run
+
+- Items you loot in a dungeon are counted on that run, with boss loot tagged by boss. `/runs` shows the last run and what it earned (coin looted inside plus the vendor value of the loot): `Last run: Krol'dok Stronghold, 8:12, 34 items, 1 from bosses, worth 3g 12s 40c.`
+- When you're not farming anything, the run table lists the last 10 runs.
+
+## Instance limit
+
+- `/runs` also shows new instances entered in the last hour against Forever's limit of 5, and, at the limit, when the next slot frees up: `3 of 5 this hour (2 free)`, `5 of 5 this hour, next slot in 12:40`.
 - Entering a dungeon you haven't been in since its last reset prints the new count. Going back in without a reset doesn't count (tracked per character).
-- Items you loot in a dungeon are counted on that run, with boss loot tagged by boss. `/runs` also shows the last run and what it earned (coin looted inside plus the vendor value of the loot): `Last run: Krol'dok Stronghold, 8:12, 34 items, 1 from bosses, worth 3g 12s 40c.`
-- `/runs farm [item link]` (shift-click the item) farms that item: `/runs` shows runs and drops while farming it (stopping and farming it again later carries on the count), `[Blueprint: Expert Campfire]: 23 runs, 1 drop (4.3%)`, and a drop prints a line in chat. `/runs farm` stops.
-- The minimap button (campfire) shows the same lines in its tooltip. Left-click opens the run table, shift-click prints the lines to chat, right-click does `/reload` (which saves the data), drag moves it.
-- The run table (left-click the button, or `/runs table`) lists the farm target's runs, or the last 10 runs when not farming: time, dungeon, duration (time inside), items, boss loot, gold and whether the run dropped the target, with totals, gold per hour (over time inside, so resets and run-backs aren't counted) and the most looted items. Escape closes it.
 - When the game refuses an entry ("You have entered too many instances recently."), it prints when the next slot frees up.
+
+## Minimap button
+
+The campfire button shows the `/runs` lines in its tooltip. Left-click opens the run table, shift-click prints the lines to chat, right-click does `/reload` (which saves the data), drag moves it.
 
 ## Develop
 

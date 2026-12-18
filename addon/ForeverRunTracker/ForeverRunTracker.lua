@@ -1,4 +1,5 @@
--- Forever Run Tracker: dungeon entries against the instance limit, and what bosses drop.
+-- Forever Run Tracker: farming a rare drop (runs, drops, gold and time per run), what each run
+-- loots, and entries against the instance limit.
 -- See DESIGN.md at the repo root for the plan and what the Forever client does.
 --
 -- /runs                    instance entries in the last hour, the last run, and the farm target

@@ -2,17 +2,17 @@
 
 A small WoW: Forever addon for farming dungeons. It tracks:
 
-1. Entries against the instance limit.
-2. What each boss drops.
-3. Progress toward one item you're farming.
+1. Progress toward one item you're farming: runs, drops, drop rate, and gold and time per run.
+2. What each run loots, with boss loot tagged by boss.
+3. Entries against the instance limit.
 
 The motivating case: farming Blueprint: Expert Campfire and running into the instance limit.
 
 ## Goals
 
-- **Instance limit.** Show how many new instances you've entered in the last hour, and when the next slot frees up, e.g. `3 of 5 this hour (2 free)`, or at the limit `5 of 5 this hour, next slot in 12:40`.
-- **Drops.** Record every item you receive (`CHAT_MSG_LOOT`), tagged with the dungeon and, for boss loot, the boss.
 - **Farm target.** Pick one item (`/runs farm [item link]`) and show runs and drops for it, e.g. `Blueprint: Expert Campfire: 23 runs, 1 drop (4.3%)`.
+- **Drops.** Record every item you receive (`CHAT_MSG_LOOT`), tagged with the dungeon and, for boss loot, the boss.
+- **Instance limit.** Show how many new instances you've entered in the last hour, and when the next slot frees up, e.g. `3 of 5 this hour (2 free)`, or at the limit `5 of 5 this hour, next slot in 12:40`.
 
 Out of scope for v1: raid lockouts, sharing data between players, any automation.
 
