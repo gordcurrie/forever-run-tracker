@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Forever Run Tracker
-## Notes: Tracks farming a rare drop: runs, drops, drop rate, and gold and time per run. Also counts the 5 dungeons per hour. /runs
+## Notes: Tracks farming a rare drop: runs, drops, drop rate, and gold and time per run. Also counts the 5 new instances per hour. /runs
 ## Version: 1.0.0
 ## SavedVariables: ForeverRunTrackerDB
 ForeverRunTracker.lua

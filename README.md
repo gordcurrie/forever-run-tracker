@@ -1,6 +1,6 @@
 # Forever Run Tracker
 
-A WoW: Forever addon for farming a rare drop. Pick the item you're after and it counts your runs and drops, gives your drop rate, and shows what each run earned and how long it took, so you can tell whether the farm is worth it. It also keeps count of the 5 dungeons per hour Forever allows.
+A WoW: Forever addon for farming a rare drop. Pick the item you're after and it counts your runs and drops, gives your drop rate, and shows what each run earned and how long it took, so you can tell whether the farm is worth it. It also keeps count of the 5 new instances per hour Forever allows.
 
 Status: 1.0. The design and what's known about the Forever client are in [DESIGN.md](DESIGN.md).
 
@@ -14,9 +14,9 @@ The data is saved per account in `WTF/Account/<account>/SavedVariables/ForeverRu
 
 ## Farm an item
 
-- `/runs farm [item link]` (shift-click the item into chat) sets the item you're farming. Every dungeon run from then on counts toward it, and a drop prints a line in chat. `/runs farm` stops; farming the same item again later carries on the count.
+- `/runs farm [item link]` (shift-click the item into chat) sets the item you're farming. The run you're in and every run after count toward it (a run stays with the first item it was counted for), and a drop prints a line in chat. `/runs farm` stops; farming the same item again later carries on the count.
 - `/runs` shows the runs and drops so far: `[Blueprint: Expert Campfire]: 23 runs, 1 drop (4.3%)`.
-- The run table (left-click the minimap button, or `/runs table`) lists the farm's runs: time, dungeon, duration (time inside), items, boss loot, gold and whether the run dropped the item. Below are the totals, gold per hour (over time inside, so resets and run-backs aren't counted) and the most looted items. Escape closes it.
+- The run table (left-click the minimap button, or `/runs table`) lists the farm's runs (the latest 15; the totals cover all of them): time, dungeon, duration (time inside), items, boss loot, gold and whether the run dropped the item. Below are the totals, gold per hour (over time inside, so resets and run-backs aren't counted) and the most looted items. Escape closes it.
 
 ## Every run
 
