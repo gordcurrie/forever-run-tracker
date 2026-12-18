@@ -2,9 +2,9 @@
 
 A small WoW: Forever addon for farming dungeons. It tracks:
 
-1. Entries against the instance limit.
-2. What each boss drops.
-3. Progress toward one item you're farming.
+1. Progress toward one item you're farming: runs, drops, drop rate, and gold and time per run.
+2. What each run loots, with boss loot tagged by boss.
+3. Entries against the instance limit.
 
 The motivating case: farming Blueprint: Expert Campfire and running into the instance limit.
 
